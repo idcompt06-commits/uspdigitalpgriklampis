@@ -14,6 +14,9 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <!-- Firebase Realtime Database SDK (Compat v10.14.1) -->
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
   <style>
     /* ==========================================================================
        1. DESIGN TOKENS — EMERALD & SLATE EXECUTIVE LIGHT-MODERN
@@ -1770,6 +1773,14 @@
 
             <div id="ltab-cloud" class="tab-content">
               <div style="display:grid;gap:16px">
+                <div style="padding:16px;background:var(--primary-soft);border:1px solid var(--primary-border);border-radius:var(--radius-md);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+                  <div>
+                    <h4 style="font-size:14px;color:var(--primary-dark);margin-bottom:2px">&#128293; Firebase Realtime Database Terhubung (Project: imam84-e63cf)</h4>
+                    <p style="font-size:12px;color:var(--text-secondary)">Database otomatis tersinkronisasi real-time antar perangkat ke node <code>usp_pgri_klampis/sandbox</code> &amp; <code>usp_pgri_klampis/golive</code>.</p>
+                  </div>
+                  <button type="button" class="btn btn-primary btn-sm" onclick="manualCloudSync()">Sync Firebase Sekarang</button>
+                </div>
+
                 <div style="padding:16px;background:var(--accent-soft);border:1px solid var(--accent-border);border-radius:var(--radius-md);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
                   <div>
                     <h4 style="font-size:14px;color:#0369a1;margin-bottom:2px">&#128257; Sinkronisasi Multi-User &amp; Conflict Guard (Real-Time Revision)</h4>
@@ -2352,6 +2363,47 @@ function getAutoBackupScheduleStatus() {
 
     const CURRENT_SESSION_ID = 'SES-' + Math.random().toString(36).slice(2, 7).toUpperCase();
 
+    /* ==========================================================================
+       FIREBASE REALTIME DATABASE CONFIGURATION (USP-PGRI CAB. KLAMPIS)
+       ========================================================================== */
+    const firebaseConfig = {
+      apiKey: "AIzaSyC0v0jYk4YE_m1uTDuLQGd03HJ5W590ahU",
+      authDomain: "imam84-e63cf.firebaseapp.com",
+      databaseURL: "https://imam84-e63cf-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "imam84-e63cf",
+      storageBucket: "imam84-e63cf.firebasestorage.app",
+      messagingSenderId: "93320325616",
+      appId: "1:93320325616:web:09a21ccc409a6a63045535",
+      measurementId: "G-8VC42DQJZ3"
+    };
+
+    let firebaseDb = null;
+    let firebaseConnected = false;
+    let firebaseListenerRef = null;
+    let isApplyingRemoteFirebase = false;
+
+    try {
+      if (typeof firebase !== 'undefined') {
+        if (!firebase.apps.length) {
+          firebase.initializeApp(firebaseConfig);
+        }
+        firebaseDb = firebase.database();
+        firebaseDb.ref('.info/connected').on('value', (snap) => {
+          firebaseConnected = Boolean(snap.val());
+          if (typeof CloudStorageBridge !== 'undefined') {
+            CloudStorageBridge.updateIndicator();
+          }
+        });
+      }
+    } catch (fbErr) {
+      console.warn('Firebase init warning:', fbErr);
+    }
+
+    function getFirebaseWorkspacePath(mode) {
+      const m = mode || getWorkspaceMode();
+      return `usp_pgri_klampis/${m === 'golive' ? 'golive' : 'sandbox'}`;
+    }
+
     const MONTHS_ID = [
       { no: '01', nama: 'Januari' }, { no: '02', nama: 'Februari' },
       { no: '03', nama: 'Maret' },   { no: '04', nama: 'April' },
@@ -2658,17 +2710,21 @@ function getAutoBackupScheduleStatus() {
       }
     }
 
-    function saveDB(db) {
+    function saveDB(db, skipRemotePush = false) {
       const normalized = normalizeDbObject(db);
-      const prevRev = Number((normalized.syncMeta && normalized.syncMeta.revision) || 1);
-      normalized.syncMeta = {
-        revision: prevRev + 1,
-        lastUpdated: new Date().toISOString(),
-        updatedBySession: CURRENT_SESSION_ID
-      };
+      if (!skipRemotePush && !isApplyingRemoteFirebase) {
+        const prevRev = Number((normalized.syncMeta && normalized.syncMeta.revision) || 1);
+        normalized.syncMeta = {
+          revision: prevRev + 1,
+          lastUpdated: new Date().toISOString(),
+          updatedBySession: CURRENT_SESSION_ID
+        };
+      }
       localStorage.setItem(getActiveStorageKey(), JSON.stringify(normalized));
       updateMultiUserMetaUi(normalized);
-      CloudStorageBridge.pushToCloud(normalized);
+      if (!skipRemotePush && !isApplyingRemoteFirebase) {
+        CloudStorageBridge.pushToCloud(normalized);
+      }
     }
 
     /* ==========================================================================
@@ -2753,6 +2809,28 @@ function getAutoBackupScheduleStatus() {
     });
 
     function checkRemoteVersionNow(showFeedback = false) {
+      if (CloudStorageBridge.isFirebase()) {
+        firebaseDb.ref(getFirebaseWorkspacePath()).once('value')
+          .then((snap) => {
+            const remoteDb = snap.val();
+            const localDb = loadDB();
+            const localRev = Number((localDb.syncMeta && localDb.syncMeta.revision) || 1);
+            if (!remoteDb || !remoteDb.syncMeta) {
+              if (showFeedback) showToast(`Firebase RTDB Terhubung • Revisi #${localRev} (Sesi ${CURRENT_SESSION_ID}).`);
+              return;
+            }
+            const remoteRev = Number(remoteDb.syncMeta.revision || 1);
+            if (remoteRev > localRev && remoteDb.syncMeta.updatedBySession !== CURRENT_SESSION_ID) {
+              triggerMultiUserConflictBanner('Firebase Realtime DB', remoteDb.syncMeta, remoteDb);
+            } else if (showFeedback) {
+              showToast(`Firebase RTDB sudah paling mutakhir (Revisi #${localRev}).`);
+            }
+          })
+          .catch(() => {
+            if (showFeedback) showToast('Gagal memeriksa versi Firebase RTDB.', true);
+          });
+        return;
+      }
       if (!CloudStorageBridge.isGas()) {
         if (showFeedback) showToast(`Mode Lokal Aktif • Revisi #${loadDB().syncMeta.revision} (Sesi ${CURRENT_SESSION_ID}).`);
         return;
@@ -2873,7 +2951,19 @@ function getAutoBackupScheduleStatus() {
         memberCurrentPage = 1;
         closeModal('workspaceSwitchModal');
 
-        if (CloudStorageBridge.isGas()) {
+        if (CloudStorageBridge.isFirebase()) {
+          CloudStorageBridge.attachFirebaseRealtimeListener();
+          if (choice === 'CLEAN' || choice === 'CLONE') {
+            CloudStorageBridge.pushToCloud(loadDB());
+            initAllViews();
+            showToast(`Berhasil beralih ke ${targetName} (Sinkron Firebase).`);
+          } else {
+            CloudStorageBridge.pullFromCloud(() => {
+              initAllViews();
+              showToast(`Berhasil beralih ke ${targetName} (Sinkron Firebase).`);
+            });
+          }
+        } else if (CloudStorageBridge.isGas()) {
           CloudStorageBridge.pullFromCloud(() => {
             initAllViews();
             showToast(`Berhasil beralih ke ${targetName}.`);
@@ -2888,6 +2978,9 @@ function getAutoBackupScheduleStatus() {
     }
 
     const CloudStorageBridge = {
+      isFirebase() {
+        return Boolean(firebaseDb);
+      },
       isGas() {
         return typeof google !== 'undefined' && google.script && google.script.run;
       },
@@ -2896,7 +2989,10 @@ function getAutoBackupScheduleStatus() {
         const txt = el('cloudStatusText');
         if (!pill || !txt) return;
         const rev = (loadDB().syncMeta && loadDB().syncMeta.revision) || 1;
-        if (this.isGas()) {
+        if (this.isFirebase()) {
+          pill.classList.toggle('online', firebaseConnected);
+          txt.textContent = customLabel || (firebaseConnected ? `Firebase RTDB (Rev #${rev})` : `Firebase Offline (Rev #${rev})`);
+        } else if (this.isGas()) {
           pill.classList.add('online');
           txt.textContent = customLabel || `Cloud Sync (Rev #${rev})`;
         } else {
@@ -2905,14 +3001,59 @@ function getAutoBackupScheduleStatus() {
         }
       },
       pushToCloud(db) {
-        if (!this.isGas()) return;
-        this.updateIndicator('Menyinkronkan...');
-        google.script.run
-          .withSuccessHandler(() => this.updateIndicator())
-          .withFailureHandler(() => this.updateIndicator('Gagal Sync Cloud'))
-          .saveCloudState(db, getWorkspaceMode());
+        if (this.isFirebase()) {
+          this.updateIndicator('Sync Firebase...');
+          const path = getFirebaseWorkspacePath();
+          const payload = JSON.parse(JSON.stringify(db));
+          firebaseDb.ref(path).set(payload)
+            .then(() => {
+              this.updateIndicator();
+            })
+            .catch((err) => {
+              console.error('Firebase push error:', err);
+              this.updateIndicator('Gagal Sync Firebase');
+            });
+        }
+        if (this.isGas()) {
+          if (!this.isFirebase()) this.updateIndicator('Menyinkronkan...');
+          google.script.run
+            .withSuccessHandler(() => this.updateIndicator())
+            .withFailureHandler(() => this.updateIndicator('Gagal Sync Cloud'))
+            .saveCloudState(db, getWorkspaceMode());
+        }
       },
       pullFromCloud(cb) {
+        if (this.isFirebase()) {
+          this.updateIndicator('Memuat Firebase...');
+          const path = getFirebaseWorkspacePath();
+          firebaseDb.ref(path).once('value')
+            .then((snap) => {
+              const remoteDb = snap.val();
+              const localDb = loadDB();
+              const localRev = Number((localDb.syncMeta && localDb.syncMeta.revision) || 1);
+              if (remoteDb && typeof remoteDb === 'object' && Array.isArray(remoteDb.members)) {
+                const normalizedRemote = normalizeDbObject(remoteDb);
+                const remoteRev = Number((normalizedRemote.syncMeta && normalizedRemote.syncMeta.revision) || 1);
+                if (remoteRev >= localRev || localDb.members.length === 0) {
+                  isApplyingRemoteFirebase = true;
+                  localStorage.setItem(getActiveStorageKey(), JSON.stringify(normalizedRemote));
+                  updateMultiUserMetaUi(normalizedRemote);
+                  isApplyingRemoteFirebase = false;
+                }
+              } else if (localDb.members.length > 0 || localRev > 1) {
+                // Seed initial data to Firebase if cloud node is still empty
+                this.pushToCloud(localDb);
+              }
+              this.updateIndicator();
+              if (cb) cb();
+            })
+            .catch((err) => {
+              console.error('Firebase pull error:', err);
+              this.updateIndicator('Firebase Error');
+              if (cb) cb();
+            });
+          return;
+        }
         if (!this.isGas()) { if (cb) cb(); return; }
         google.script.run
           .withSuccessHandler((remoteDb) => {
@@ -2924,11 +3065,61 @@ function getAutoBackupScheduleStatus() {
           })
           .withFailureHandler(() => { if (cb) cb(); })
           .loadCloudState(getWorkspaceMode());
+      },
+      attachFirebaseRealtimeListener() {
+        if (!this.isFirebase()) return;
+        if (firebaseListenerRef) {
+          firebaseListenerRef.off();
+          firebaseListenerRef = null;
+        }
+        const path = getFirebaseWorkspacePath();
+        firebaseListenerRef = firebaseDb.ref(path);
+        firebaseListenerRef.on('value', (snap) => {
+          const remoteDb = snap.val();
+          if (!remoteDb || typeof remoteDb !== 'object' || !Array.isArray(remoteDb.members)) return;
+          const normalizedRemote = normalizeDbObject(remoteDb);
+          const localDb = loadDB();
+          const localRev = Number((localDb.syncMeta && localDb.syncMeta.revision) || 1);
+          const remoteRev = Number((normalizedRemote.syncMeta && normalizedRemote.syncMeta.revision) || 1);
+          if (remoteRev > localRev && normalizedRemote.syncMeta.updatedBySession !== CURRENT_SESSION_ID) {
+            isApplyingRemoteFirebase = true;
+            localStorage.setItem(getActiveStorageKey(), JSON.stringify(normalizedRemote));
+            updateMultiUserMetaUi(normalizedRemote);
+            isApplyingRemoteFirebase = false;
+            if (isAuthenticated) {
+              initAllViews();
+              showToast(`Sinkronisasi real-time Firebase diterima (Revisi #${remoteRev}).`);
+            }
+          }
+        });
+      },
+      syncPinsToFirebase() {
+        if (!this.isFirebase()) return;
+        firebaseDb.ref('usp_pgri_klampis/security_pins').set({
+          adminPin: getAdminPin(),
+          pengawasPin: getPengawasPin(),
+          updatedAt: new Date().toISOString()
+        }).catch(() => {});
+      },
+      pullPinsFromFirebase() {
+        if (!this.isFirebase()) return;
+        firebaseDb.ref('usp_pgri_klampis/security_pins').once('value').then((snap) => {
+          const val = snap.val();
+          if (val) {
+            if (val.adminPin && /^[0-9]{4}$/.test(val.adminPin)) localStorage.setItem(PIN_STORAGE_KEY, val.adminPin);
+            if (val.pengawasPin && /^[0-9]{4}$/.test(val.pengawasPin)) localStorage.setItem(PENGAWAS_PIN_KEY, val.pengawasPin);
+          }
+        }).catch(() => {});
       }
     };
 
     function manualCloudSync() {
-      if (CloudStorageBridge.isGas()) {
+      if (CloudStorageBridge.isFirebase()) {
+        CloudStorageBridge.pullFromCloud(() => {
+          initAllViews();
+          showToast('Sinkronisasi dengan Firebase Realtime Database selesai.');
+        });
+      } else if (CloudStorageBridge.isGas()) {
         CloudStorageBridge.pullFromCloud(() => {
           initAllViews();
           showToast('Sinkronisasi dengan Google Sheets selesai.');
@@ -2936,7 +3127,7 @@ function getAutoBackupScheduleStatus() {
       } else {
         switchView('laporan');
         switchLaporanTab('cloud');
-        showToast('Buka tab Cloud & Deploy Online untuk menghubungkan ke Google Sheets.');
+        showToast('Buka tab Cloud & Deploy Online untuk menghubungkan ke Cloud.');
       }
     }
 
@@ -5845,6 +6036,7 @@ function getAutoBackupScheduleStatus() {
       } else {
         localStorage.setItem(PIN_STORAGE_KEY, newPin);
       }
+      CloudStorageBridge.syncPinsToFirebase();
 
       const db = loadDB();
       appendAuditLog(db, 'SISTEM', `Mengubah PIN keamanan untuk peran ${targetLabel}`);
@@ -6067,6 +6259,13 @@ function getAutoBackupScheduleStatus() {
     renderPinBoxes(false);
     renderWorkspaceModeUi();
     CloudStorageBridge.updateIndicator();
+    if (CloudStorageBridge.isFirebase()) {
+      CloudStorageBridge.pullPinsFromFirebase();
+      CloudStorageBridge.pullFromCloud(() => {
+        if (isAuthenticated) initAllViews();
+      });
+      CloudStorageBridge.attachFirebaseRealtimeListener();
+    }
   </script>
 </body>
 </html>
