@@ -4389,10 +4389,10 @@ function getAutoBackupScheduleStatus() {
           phone: m.phone,
           jenis: 'Informasi Kewajiban Simpanan Bulanan',
           rows: [
-            { label: 'Tarif Simpanan Wajib', value: rupiah(m.swRate) },
-            { label: 'Tarif Simpanan Hari Raya', value: rupiah(m.shrRate) }
+            { label: 'Tarif Simpanan Wajib', value: rupiah(Number(m.swRate || 0)) },
+            { label: 'Tarif Simpanan Hari Raya', value: rupiah(Number(m.shrRate || 0)) }
           ],
-          total: Number(m.swRate) + Number(m.shrRate)
+          total: Number(m.swRate || 0) + Number(m.shrRate || 0)
         });
       }
     }
@@ -5395,7 +5395,7 @@ function getAutoBackupScheduleStatus() {
         .toLocaleLowerCase('id-ID')
         .replace(/[^a-z0-9]+/g, ' ')
         .trim()
-        .replace(/\\s+/g, ' ');
+        .replace(/\s+/g, ' ');
     }
 
     function getSnapshotMemberId(row, members) {
@@ -5882,8 +5882,8 @@ function getAutoBackupScheduleStatus() {
           'Unit Kerja': m.unit || '',
           'No. HP': m.phone || '',
           'Status': m.status,
-          'Tarif SW': m.swRate,
-          'Tarif SHR': m.shrRate,
+          'Tarif SW': Number(m.swRate || 0),
+          'Tarif SHR': Number(m.shrRate || 0),
           'Simpanan s.d. Okt': mSimpOkt,
           'Total Simpanan': mSimpAll,
           'Sisa Pinjaman Aktif': mPinjSisa
