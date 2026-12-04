@@ -49,17 +49,23 @@
       --radius-lg: 18px;
       --radius-xl: 24px;
       --sidebar-w: 262px;
+      --sidebar-mini-w: 76px;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
     html, body {
-      min-height: 100%;
+      min-height: 100dvh;
       font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
       background-color: var(--bg);
       color: var(--text);
       -webkit-font-smoothing: antialiased;
       overflow-x: hidden;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    input, select, textarea, button {
+      touch-action: manipulation;
     }
 
     h1, h2, h3, h4, .brand-font { font-family: 'Plus Jakarta Sans', 'Inter', sans-serif; }
@@ -72,7 +78,7 @@
        2. HALAMAN LOGIN TERISOLASI (#loginPage)
        ========================================================================== */
     #loginPage {
-      min-height: 100vh;
+      min-height: 100dvh;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -86,9 +92,8 @@
     .login-card {
       width: 100%;
       max-width: 430px;
-      background: rgba(255, 255, 255, 0.96);
-      backdrop-filter: blur(18px);
-      border: 1px solid rgba(255, 255, 255, 0.9);
+      background: rgba(255, 255, 255, 0.97);
+      border: 1px solid rgba(226, 232, 240, 0.95);
       border-radius: var(--radius-xl);
       padding: 28px 26px;
       box-shadow: var(--shadow-lg);
@@ -135,6 +140,7 @@
     }
 
     .role-tab-btn {
+      min-height: 44px;
       padding: 8px 10px;
       border: 1px solid transparent;
       border-radius: 9px;
@@ -183,34 +189,69 @@
     .login-footer { font-size: 11px; color: var(--muted); line-height: 1.5; }
 
     /* ==========================================================================
-       3. APP SHELL & SIDEBAR NAVIGATION
+       3. APP SHELL & SIDEBAR NAVIGATION (3 MODE: EXPANDED, COMPACT, HIDDEN)
        ========================================================================== */
-    #app { display: none; min-height: 100vh; }
-    .sidebar-backdrop { display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45); z-index: 35; }
+    #app { display: none; min-height: 100dvh; }
+    .sidebar-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.48);
+      z-index: 35;
+      touch-action: manipulation;
+    }
     .sidebar-backdrop.show { display: block; }
 
     .sidebar {
       position: fixed;
       inset: 0 auto 0 0;
+      height: 100dvh;
       width: var(--sidebar-w);
       background: var(--surface);
       border-right: 1px solid var(--border);
       display: flex;
       flex-direction: column;
       z-index: 40;
-      transition: transform 0.25s ease;
+      transition: width 0.22s ease, transform 0.22s ease;
+      will-change: transform, width;
     }
 
-    .sidebar-brand { padding: 18px 18px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 11px; }
+    .sidebar-brand {
+      padding: 16px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      min-height: 70px;
+    }
+    .brand-left-wrap { display: flex; align-items: center; gap: 11px; min-width: 0; }
     .brand-badge { width: 40px; height: 40px; border-radius: 11px; background: linear-gradient(135deg, #059669 0%, #0284c7 100%); color: #ffffff; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-    .brand-text h2 { font-size: 14.5px; font-weight: 800; color: var(--text); line-height: 1.2; }
-    .brand-text p { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .brand-text { min-width: 0; overflow: hidden; }
+    .brand-text h2 { font-size: 14.5px; font-weight: 800; color: var(--text); line-height: 1.2; white-space: nowrap; }
+    .brand-text p { font-size: 11px; color: var(--muted); margin-top: 2px; white-space: nowrap; }
 
-    .sidebar-nav { flex: 1; overflow-y: auto; padding: 12px 10px; display: flex; flex-direction: column; gap: 3px; }
-    .nav-group-label { font-size: 10px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding: 10px 12px 5px; }
+    .sidebar-close-mobile {
+      display: none;
+      min-width: 44px;
+      min-height: 44px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text);
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .sidebar-nav { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 12px 10px; display: flex; flex-direction: column; gap: 4px; }
+    .nav-group-label { font-size: 10px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding: 10px 12px 5px; white-space: nowrap; overflow: hidden; }
 
     .nav-btn {
       width: 100%;
+      min-height: 44px;
       padding: 10px 12px;
       border: 1px solid transparent;
       border-radius: 10px;
@@ -220,9 +261,13 @@
       font-weight: 600;
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 11px;
       text-align: left;
+      white-space: nowrap;
+      overflow: hidden;
     }
+    .nav-icon { font-size: 17px; width: 24px; text-align: center; flex-shrink: 0; line-height: 1; }
+    .nav-label { overflow: hidden; text-overflow: ellipsis; }
 
     .nav-btn:hover { background: var(--surface-alt); color: var(--text); }
     .nav-btn.active { background: var(--primary-soft); border-color: var(--primary-border); color: var(--primary-dark); font-weight: 700; }
@@ -232,20 +277,54 @@
     .admin-tag { display: inline-block; padding: 2px 8px; border-radius: 99px; font-size: 10px; font-weight: 800; background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent-border); margin-bottom: 5px; }
     .admin-card strong { display: block; font-size: 12.5px; color: var(--text); }
     .admin-card span:last-of-type { display: block; font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .compact-logout-btn {
+      display: none;
+      width: 100%;
+      min-height: 44px;
+      border-radius: 10px;
+      border: 1px solid #fecdd3;
+      background: var(--danger-soft);
+      color: var(--danger);
+      align-items: center;
+      justify-content: center;
+      font-size: 16px;
+    }
 
     /* ==========================================================================
        4. MAIN WRAPPER & TOPBAR
        ========================================================================== */
-    .main-wrapper { margin-left: var(--sidebar-w); min-height: 100vh; display: flex; flex-direction: column; }
+    .main-wrapper {
+      margin-left: var(--sidebar-w);
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      transition: margin-left 0.22s ease;
+    }
+
+    /* Desktop & Tablet Sidebar Mode States (min-width: 769px) */
+    @media (min-width: 769px) {
+      body.sidebar-mode-compact .sidebar { width: var(--sidebar-mini-w); }
+      body.sidebar-mode-compact .main-wrapper { margin-left: var(--sidebar-mini-w); }
+      body.sidebar-mode-compact .sidebar-brand { justify-content: center; padding: 16px 8px; }
+      body.sidebar-mode-compact .brand-text,
+      body.sidebar-mode-compact .nav-group-label,
+      body.sidebar-mode-compact .nav-label,
+      body.sidebar-mode-compact .admin-card { display: none; }
+      body.sidebar-mode-compact .nav-btn { justify-content: center; padding: 10px 8px; gap: 0; }
+      body.sidebar-mode-compact .sidebar-footer { padding: 10px 8px; }
+      body.sidebar-mode-compact .compact-logout-btn { display: flex; }
+
+      body.sidebar-mode-hidden .sidebar { transform: translateX(-100%); }
+      body.sidebar-mode-hidden .main-wrapper { margin-left: 0; }
+    }
 
     .topbar {
       position: sticky;
       top: 0;
       z-index: 25;
-      background: rgba(255, 255, 255, 0.94);
-      backdrop-filter: blur(12px);
+      background: rgba(255, 255, 255, 0.97);
       border-bottom: 1px solid var(--border);
-      padding: 11px 20px;
+      padding: 10px 18px;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -253,18 +332,52 @@
       flex-wrap: wrap;
     }
 
-    .topbar-left { display: flex; align-items: center; gap: 12px; }
+    .topbar-left { display: flex; align-items: center; gap: 10px; }
 
     .hamburger-btn {
-      display: none;
-      width: 38px;
-      height: 38px;
+      display: inline-flex;
+      min-width: 44px;
+      min-height: 44px;
       border-radius: 10px;
-      border: 1px solid var(--border);
+      border: 1px solid var(--border-strong);
       background: #ffffff;
       color: var(--text);
       align-items: center;
       justify-content: center;
+      flex-shrink: 0;
+    }
+    .hamburger-btn:hover { background: var(--primary-soft); border-color: var(--primary-border); color: var(--primary-dark); }
+
+    .sidebar-mode-switcher {
+      display: inline-flex;
+      align-items: center;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .sb-mode-btn {
+      min-height: 38px;
+      min-width: 38px;
+      padding: 0 9px;
+      border: 1px solid transparent;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 11.5px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+    }
+    .sb-mode-btn:hover { color: var(--text); }
+    .sb-mode-btn.active {
+      background: #ffffff;
+      border-color: var(--primary-border);
+      color: var(--primary-dark);
+      box-shadow: var(--shadow-sm);
     }
 
     .topbar-title h1 { font-size: 17px; font-weight: 800; color: var(--text); }
@@ -381,7 +494,8 @@
       align-items: center;
       justify-content: center;
       gap: 6px;
-      padding: 8px 14px;
+      min-height: 44px;
+      padding: 9px 14px;
       border-radius: 10px;
       border: 1px solid var(--border-strong);
       background: #ffffff;
@@ -392,7 +506,7 @@
     }
 
     .btn:hover { background: var(--surface-alt); }
-    .btn-sm { padding: 6px 11px; font-size: 11.5px; border-radius: 8px; }
+    .btn-sm { min-height: 44px; padding: 8px 12px; font-size: 12px; border-radius: 9px; }
     .btn-primary { background: var(--primary); border-color: var(--primary); color: #ffffff; }
     .btn-primary:hover { background: var(--primary-dark); border-color: var(--primary-dark); color: #ffffff; }
     .btn-accent { background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent); }
@@ -410,18 +524,29 @@
 
     .form-control {
       width: 100%;
-      padding: 9px 12px;
+      min-height: 44px;
+      padding: 10px 12px;
       border-radius: 10px;
       border: 1px solid var(--border-strong);
       background: #ffffff;
       color: var(--text);
-      font-size: 13px;
+      font-size: 14px;
       outline: none;
     }
 
     .form-control:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.12); }
 
-    .table-container { width: 100%; overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-md); }
+    .table-container {
+      width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior-x: contain;
+      scroll-behavior: smooth;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      background: var(--surface);
+    }
+    .table-container table { min-width: 680px; }
     table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
     th { background: var(--surface-alt); color: var(--text-secondary); font-weight: 700; font-size: 11.5px; text-align: left; padding: 11px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
     th.num, td.num { text-align: right; }
@@ -440,7 +565,7 @@
     .text-blue { color: var(--accent); }
 
     .sub-tabs { display: flex; gap: 6px; flex-wrap: wrap; padding-bottom: 14px; margin-bottom: 16px; border-bottom: 1px solid var(--border); }
-    .sub-tab-btn { padding: 7px 13px; border-radius: 9px; border: 1px solid var(--border); background: var(--surface-alt); color: var(--text-secondary); font-size: 12px; font-weight: 700; }
+    .sub-tab-btn { min-height: 44px; padding: 8px 14px; border-radius: 9px; border: 1px solid var(--border); background: var(--surface-alt); color: var(--text-secondary); font-size: 12px; font-weight: 700; }
     .sub-tab-btn.active { background: var(--primary); border-color: var(--primary); color: #ffffff; }
     .tab-content { display: none; }
     .tab-content.active { display: block; }
@@ -469,8 +594,7 @@
       display: none;
       position: fixed;
       inset: 0;
-      background: rgba(15, 23, 42, 0.55);
-      backdrop-filter: blur(4px);
+      background: rgba(15, 23, 42, 0.56);
       z-index: 60;
       align-items: center;
       justify-content: center;
@@ -478,12 +602,12 @@
     }
 
     .modal-overlay.show { display: flex; }
-    .modal-dialog { width: 100%; max-width: 620px; max-height: 90vh; overflow-y: auto; background: var(--surface); border-radius: var(--radius-lg); padding: 22px; box-shadow: var(--shadow-lg); }
+    .modal-dialog { width: 100%; max-width: 620px; max-height: 90dvh; overflow-y: auto; overscroll-behavior: contain; background: var(--surface); border-radius: var(--radius-lg); padding: 22px; box-shadow: var(--shadow-lg); }
     .modal-dialog.modal-sm { max-width: 460px; }
     .modal-dialog.modal-lg { max-width: 820px; }
     .modal-head { display: flex; align-items: center; justify-content: space-between; padding-bottom: 12px; margin-bottom: 16px; border-bottom: 1px solid var(--border); }
     .modal-head h3 { font-size: 16px; font-weight: 800; }
-    .modal-close { width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-alt); font-size: 18px; line-height: 1; }
+    .modal-close { min-width: 44px; min-height: 44px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-alt); font-size: 20px; line-height: 1; }
     .modal-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
 
     .receipt-paper { background: #ffffff; border: 1.5px dashed var(--border-strong); border-radius: var(--radius-md); padding: 18px; }
@@ -675,32 +799,116 @@
     .mobile-bottom-nav { display: none; }
 
     /* ==========================================================================
-       7. RESPONSIVE BREAKPOINTS (TABLET & MOBILE)
+       7. RESPONSIVE BREAKPOINTS (TABLET & MOBILE — OPTIMASI PERFORMA & 100DVH)
        ========================================================================== */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
+    }
+
     @media (max-width: 1080px) {
       .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .charts-grid { grid-template-columns: 1fr; }
+      .sb-mode-label { display: none; }
     }
 
     @media (max-width: 768px) {
-      .sidebar { transform: translateX(-100%); }
-      .sidebar.open { transform: translateX(0); }
-      .main-wrapper { margin-left: 0; padding-bottom: 72px; }
-      .hamburger-btn { display: inline-flex; }
+      /* Mode Tersembunyi (Off-Canvas Drawer Otomatis untuk HP) */
+      .sidebar {
+        width: min(82vw, 286px);
+        transform: translateX(-100%);
+        box-shadow: none;
+      }
+      .sidebar.open {
+        transform: translateX(0);
+        box-shadow: var(--shadow-lg);
+      }
+      .sidebar-close-mobile { display: inline-flex; }
+      .sidebar-mode-switcher { display: none; }
+      .main-wrapper { margin-left: 0 !important; padding-bottom: calc(74px + env(safe-area-inset-bottom, 0px)); }
+
+      /* Cegah auto-zoom iOS/Android saat mengetik di input/select/textarea */
+      input.form-control,
+      select.form-control,
+      textarea.form-control,
+      .global-search-box input,
+      .year-selector-wrap select,
+      input[type="text"],
+      input[type="number"],
+      input[type="date"],
+      input[type="password"],
+      select,
+      textarea {
+        font-size: 16px !important;
+      }
+
+      /* Area sentuh tombol & kontrol minimal 44px */
+      button,
+      .btn,
+      .btn-sm,
+      .nav-btn,
+      .sub-tab-btn,
+      .key-btn,
+      .role-tab-btn,
+      .global-search-trigger,
+      .workspace-pill,
+      .autolock-pill,
+      .cloud-pill,
+      .pwa-install-btn,
+      .gs-filter-pill,
+      .year-selector-wrap {
+        min-height: 44px;
+      }
+
+      input[type="checkbox"],
+      input[type="radio"] {
+        width: 22px;
+        height: 22px;
+        cursor: pointer;
+      }
+
+      /* Pengurangan beban animasi & backdrop-filter berat di perangkat mobile */
+      .topbar,
+      .login-card,
+      .modal-overlay,
+      .mobile-bottom-nav {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+      }
+      .view-section.active { animation: none !important; }
+
       .topbar { padding: 10px 14px; }
       .content-area { padding: 14px; }
+
+      /* Tabel dapat digeser mulus secara horizontal di layar HP & Tablet */
+      .table-container {
+        width: 100%;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+      }
+      .table-container table {
+        min-width: 680px;
+      }
+
       .mobile-bottom-nav {
         position: fixed;
         inset: auto 0 0 0;
-        height: 62px;
-        background: rgba(255, 255, 255, 0.96);
-        backdrop-filter: blur(12px);
+        height: calc(64px + env(safe-area-inset-bottom, 0px));
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+        background: #ffffff;
         border-top: 1px solid var(--border);
         display: grid;
         grid-template-columns: repeat(5, 1fr);
         z-index: 30;
       }
       .bottom-nav-item {
+        min-height: 48px;
         border: 0;
         background: transparent;
         color: var(--muted);
@@ -722,34 +930,6 @@
       .form-grid { grid-template-columns: 1fr; }
       .bi-profile-grid { grid-template-columns: 1fr; }
       .bi-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .table-container.mobile-cards { border: 0; }
-      .table-container.mobile-cards thead { display: none; }
-      .table-container.mobile-cards tbody { display: grid; gap: 10px; }
-      .table-container.mobile-cards tr {
-        display: block;
-        background: var(--surface);
-        border: 1px solid var(--border);
-        border-radius: var(--radius-md);
-        padding: 10px 12px;
-        box-shadow: var(--shadow-sm);
-      }
-      .table-container.mobile-cards td {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 10px;
-        padding: 6px 0;
-        border-bottom: 1px dashed var(--border);
-        text-align: right;
-      }
-      .table-container.mobile-cards td:last-child { border-bottom: 0; }
-      .table-container.mobile-cards td::before {
-        content: attr(data-label);
-        font-size: 11px;
-        font-weight: 700;
-        color: var(--muted);
-        text-align: left;
-      }
     }
 
     @media print {
@@ -859,44 +1039,47 @@
 
     <aside class="sidebar" id="sidebar">
       <div class="sidebar-brand">
-        <div class="brand-badge">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
-            <path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/>
-          </svg>
+        <div class="brand-left-wrap">
+          <div class="brand-badge" title="USP-PGRI Cab. Klampis">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
+              <path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/>
+            </svg>
+          </div>
+          <div class="brand-text">
+            <h2>USP-PGRI KLAMPIS</h2>
+            <p>USP DIGITAL V2.1.4</p>
+          </div>
         </div>
-        <div class="brand-text">
-          <h2>USP-PGRI KLAMPIS</h2>
-          <p>USP DIGITAL V2.1.4</p>
-        </div>
+        <button type="button" class="sidebar-close-mobile" onclick="toggleSidebar(false)" aria-label="Tutup Menu">&times;</button>
       </div>
 
       <nav class="sidebar-nav">
         <div class="nav-group-label">Menu Utama</div>
-        <button type="button" class="nav-btn active" data-view="dashboard" onclick="switchView('dashboard')">
-          <span>&#128202;</span><span>Dashboard</span>
+        <button type="button" class="nav-btn active" data-view="dashboard" title="Dashboard" onclick="switchView('dashboard')">
+          <span class="nav-icon">&#128202;</span><span class="nav-label">Dashboard</span>
         </button>
-        <button type="button" class="nav-btn" data-view="anggota" onclick="switchView('anggota')">
-          <span>&#128101;</span><span>Data Anggota</span>
+        <button type="button" class="nav-btn" data-view="anggota" title="Data Anggota" onclick="switchView('anggota')">
+          <span class="nav-icon">&#128101;</span><span class="nav-label">Data Anggota</span>
         </button>
-        <button type="button" class="nav-btn" data-view="simpanan" onclick="switchView('simpanan')">
-          <span>&#128176;</span><span>Simpanan Wajib (SW)</span>
+        <button type="button" class="nav-btn" data-view="simpanan" title="Simpanan Wajib (SW)" onclick="switchView('simpanan')">
+          <span class="nav-icon">&#128176;</span><span class="nav-label">Simpanan Wajib (SW)</span>
         </button>
-        <button type="button" class="nav-btn" data-view="pinjaman" onclick="switchView('pinjaman')">
-          <span>&#128179;</span><span>Pinjaman &amp; Angsuran</span>
+        <button type="button" class="nav-btn" data-view="pinjaman" title="Pinjaman &amp; Angsuran" onclick="switchView('pinjaman')">
+          <span class="nav-icon">&#128179;</span><span class="nav-label">Pinjaman &amp; Angsuran</span>
         </button>
 
         <div class="nav-group-label">Evaluasi &amp; Akuntansi</div>
-        <button type="button" class="nav-btn" data-view="sisaOktober" onclick="switchView('sisaOktober')">
-          <span>&#128197;</span><span>Sisa Pinjaman (Okt)</span>
+        <button type="button" class="nav-btn" data-view="sisaOktober" title="Sisa Pinjaman (Okt)" onclick="switchView('sisaOktober')">
+          <span class="nav-icon">&#128197;</span><span class="nav-label">Sisa Pinjaman (Okt)</span>
         </button>
-        <button type="button" class="nav-btn" data-view="shu" onclick="switchView('shu')">
-          <span>&#127942;</span><span>Pembagian SHU</span>
+        <button type="button" class="nav-btn" data-view="shu" title="Pembagian SHU" onclick="switchView('shu')">
+          <span class="nav-icon">&#127942;</span><span class="nav-label">Pembagian SHU</span>
         </button>
-        <button type="button" class="nav-btn" data-view="bukuKas" onclick="switchView('bukuKas')">
-          <span>&#128210;</span><span>Buku Kas</span>
+        <button type="button" class="nav-btn" data-view="bukuKas" title="Buku Kas" onclick="switchView('bukuKas')">
+          <span class="nav-icon">&#128210;</span><span class="nav-label">Buku Kas</span>
         </button>
-        <button type="button" class="nav-btn" data-view="laporan" onclick="switchView('laporan')">
-          <span>&#128196;</span><span>Laporan &amp; Cloud</span>
+        <button type="button" class="nav-btn" data-view="laporan" title="Laporan &amp; Cloud" onclick="switchView('laporan')">
+          <span class="nav-icon">&#128196;</span><span class="nav-label">Laporan &amp; Cloud</span>
         </button>
       </nav>
 
@@ -907,17 +1090,29 @@
           <span id="sidebarRoleDesc">Cabang Klampis &bull; Akses Penuh</span>
           <button type="button" class="btn btn-danger btn-sm" style="width:100%;margin-top:10px" onclick="logoutApp()">Keluar / Kunci Sesi</button>
         </div>
+        <button type="button" class="compact-logout-btn" title="Keluar / Kunci Sesi" onclick="logoutApp()">&#128274;</button>
       </div>
     </aside>
 
     <div class="main-wrapper">
       <header class="topbar">
         <div class="topbar-left">
-          <button type="button" class="hamburger-btn" onclick="toggleSidebar(true)" aria-label="Menu">
+          <button type="button" class="hamburger-btn" id="hamburgerToggleBtn" onclick="handleHamburgerClick()" aria-label="Buka atau Ubah Mode Sidebar" title="Menu Sidebar">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
               <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
             </svg>
           </button>
+          <div class="sidebar-mode-switcher" role="group" aria-label="Mode Tampilan Sidebar">
+            <button type="button" class="sb-mode-btn active" data-sbmode="expanded" onclick="setSidebarMode('expanded')" title="Mode Penuh (Expanded)">
+              <span>&#9703;</span><span class="sb-mode-label">Penuh</span>
+            </button>
+            <button type="button" class="sb-mode-btn" data-sbmode="compact" onclick="setSidebarMode('compact')" title="Mode Ringkas (Icon-Only)">
+              <span>&#9707;</span><span class="sb-mode-label">Ringkas</span>
+            </button>
+            <button type="button" class="sb-mode-btn" data-sbmode="hidden" onclick="setSidebarMode('hidden')" title="Mode Tersembunyi">
+              <span>&#9633;</span><span class="sb-mode-label">Sembunyi</span>
+            </button>
+          </div>
           <div class="topbar-title">
             <h1 id="pageHeading">Dashboard Eksekutif</h1>
             <p id="pageSubheading">Ringkasan kinerja keuangan USP-PGRI Cab. Klampis</p>
@@ -3735,10 +3930,68 @@ function getAutoBackupScheduleStatus() {
       toggleSidebar(false);
     }
 
-    function toggleSidebar(open) {
-      el('sidebar').classList.toggle('open', open);
-      el('sidebarBackdrop').classList.toggle('show', open);
+    const SIDEBAR_MODE_STORAGE_KEY = 'USP_PGRI_KLAMPIS_SIDEBAR_MODE';
+
+    function isMobileViewport() {
+      return window.innerWidth <= 768;
     }
+
+    function applySidebarModeUi(mode) {
+      const validMode = ['expanded', 'compact', 'hidden'].includes(mode) ? mode : 'expanded';
+      document.body.classList.remove('sidebar-mode-expanded', 'sidebar-mode-compact', 'sidebar-mode-hidden');
+      document.body.classList.add('sidebar-mode-' + validMode);
+      document.querySelectorAll('[data-sbmode]').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.sbmode === validMode);
+      });
+    }
+
+    function setSidebarMode(mode) {
+      const validMode = ['expanded', 'compact', 'hidden'].includes(mode) ? mode : 'expanded';
+      localStorage.setItem(SIDEBAR_MODE_STORAGE_KEY, validMode);
+      applySidebarModeUi(validMode);
+      if (isMobileViewport()) {
+        toggleSidebar(validMode !== 'hidden');
+      }
+    }
+
+    function handleHamburgerClick() {
+      if (isMobileViewport()) {
+        const isOpen = el('sidebar').classList.contains('open');
+        toggleSidebar(!isOpen);
+        return;
+      }
+      const cur = localStorage.getItem(SIDEBAR_MODE_STORAGE_KEY) || (window.innerWidth <= 1080 ? 'compact' : 'expanded');
+      const next = cur === 'expanded' ? 'compact' : (cur === 'compact' ? 'hidden' : 'expanded');
+      setSidebarMode(next);
+    }
+
+    function initResponsiveSidebarMode() {
+      const saved = localStorage.getItem(SIDEBAR_MODE_STORAGE_KEY);
+      if (saved && ['expanded', 'compact', 'hidden'].includes(saved)) {
+        applySidebarModeUi(saved);
+      } else {
+        applySidebarModeUi(window.innerWidth <= 1080 && window.innerWidth > 768 ? 'compact' : 'expanded');
+      }
+    }
+
+    function toggleSidebar(open) {
+      const shouldOpen = Boolean(open);
+      el('sidebar').classList.toggle('open', shouldOpen);
+      el('sidebarBackdrop').classList.toggle('show', shouldOpen && isMobileViewport());
+      if (isMobileViewport()) {
+        document.body.style.overflow = shouldOpen ? 'hidden' : '';
+      } else {
+        document.body.style.overflow = '';
+      }
+    }
+
+    window.addEventListener('resize', () => {
+      if (!isMobileViewport()) {
+        el('sidebar').classList.remove('open');
+        el('sidebarBackdrop').classList.remove('show');
+        document.body.style.overflow = '';
+      }
+    });
 
     let hasInitializedActiveBookYear = false;
 
@@ -6381,6 +6634,7 @@ function getAutoBackupScheduleStatus() {
       }
     }
 
+    initResponsiveSidebarMode();
     updateRealtimeClocks();
     setInterval(updateRealtimeClocks, 1000);
     renderPinBoxes(false);
