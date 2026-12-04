@@ -961,8 +961,8 @@
           <div class="year-selector-wrap">
             <span>Tahun Buku:</span>
             <select id="globalYearSelect" onchange="onGlobalYearChange()">
-              <option value="2026" selected>2026</option>
-              <option value="2027">2027</option>
+              <option value="2026-2027" selected>2026-2027</option>
+              <option value="2027-2028">2027-2028</option>
             </select>
             <button type="button" class="btn btn-primary btn-sm admin-only" style="padding:3px 8px;font-size:11px" onclick="openRolloverYearModal()">+ Tahun Baru</button>
           </div>
@@ -1192,12 +1192,12 @@
               <div class="field-group" style="min-width:160px">
                 <label>Bulan Setoran</label>
                 <select id="simpananMonthSelect" class="form-control" onchange="renderSimpananView()">
+                  <option value="11" selected>Nopember</option><option value="12">Desember</option>
                   <option value="01">Januari</option><option value="02">Februari</option>
                   <option value="03">Maret</option><option value="04">April</option>
                   <option value="05">Mei</option><option value="06">Juni</option>
                   <option value="07">Juli</option><option value="08">Agustus</option>
-                  <option value="09">September</option><option value="10" selected>Oktober</option>
-                  <option value="11">November</option><option value="12">Desember</option>
+                  <option value="09">September</option><option value="10">Oktober</option>
                 </select>
               </div>
               <div class="field-group" style="min-width:165px">
@@ -1513,8 +1513,8 @@
               <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
                 <label style="font-size:12px;font-weight:700">Tahun Buku:</label>
                 <select id="kasYearSelect" class="form-control" style="width:auto" onchange="loadBukuKas()">
-                  <option value="2026" selected>2026</option>
-                  <option value="2027">2027</option>
+                  <option value="2026-2027" selected>2026-2027</option>
+                  <option value="2027-2028">2027-2028</option>
                 </select>
                 <button type="button" class="btn btn-primary btn-sm admin-only" onclick="openRolloverYearModal()">+ Tutup Buku &amp; Buka Tahun Baru</button>
               </div>
@@ -1555,7 +1555,7 @@
               </div>
             </div>
 
-            <h4 style="font-size:13.5px;margin-bottom:8px">Rekapitulasi Bulanan (Januari &ndash; Desember)</h4>
+            <h4 style="font-size:13.5px;margin-bottom:8px">Rekapitulasi Bulanan (Nopember &ndash; Oktober)</h4>
             <div class="table-container" style="margin-bottom:18px">
               <table>
                 <thead>
@@ -2405,13 +2405,77 @@ function getAutoBackupScheduleStatus() {
     }
 
     const MONTHS_ID = [
-      { no: '01', nama: 'Januari' }, { no: '02', nama: 'Februari' },
-      { no: '03', nama: 'Maret' },   { no: '04', nama: 'April' },
-      { no: '05', nama: 'Mei' },     { no: '06', nama: 'Juni' },
-      { no: '07', nama: 'Juli' },    { no: '08', nama: 'Agustus' },
-      { no: '09', nama: 'September' },{ no: '10', nama: 'Oktober' },
-      { no: '11', nama: 'November' },{ no: '12', nama: 'Desember' }
+      { no: '11', nama: 'Nopember' }, { no: '12', nama: 'Desember' },
+      { no: '01', nama: 'Januari' },  { no: '02', nama: 'Februari' },
+      { no: '03', nama: 'Maret' },    { no: '04', nama: 'April' },
+      { no: '05', nama: 'Mei' },      { no: '06', nama: 'Juni' },
+      { no: '07', nama: 'Juli' },     { no: '08', nama: 'Agustus' },
+      { no: '09', nama: 'September' },{ no: '10', nama: 'Oktober' }
     ];
+
+    function formatBookYearPeriod(val) {
+      const s = String(val || '').trim();
+      const m = s.match(/^(\d{4})-(\d{4})$/);
+      if (m) return `${m[1]}-${m[2]}`;
+      const start = parseInt(s, 10);
+      if (!Number.isNaN(start) && start >= 2000 && start <= 2100) {
+        return `${start}-${start + 1}`;
+      }
+      return detectActiveBookYearFromDate(new Date());
+    }
+
+    function parseBookYearBounds(periodStr) {
+      const period = formatBookYearPeriod(periodStr);
+      const [y1Str, y2Str] = period.split('-');
+      const startYear = Number(y1Str);
+      const endYear = Number(y2Str);
+      return { period, startYear, endYear };
+    }
+
+    function detectActiveBookYearFromDate(dateInput = new Date()) {
+      let y, m;
+      if (typeof dateInput === 'string' && dateInput.length >= 7) {
+        y = Number(dateInput.slice(0, 4));
+        m = Number(dateInput.slice(5, 7));
+      } else {
+        const d = dateInput instanceof Date ? dateInput : new Date();
+        y = d.getFullYear();
+        m = d.getMonth() + 1;
+      }
+      if (!y || !m) {
+        const now = new Date();
+        y = now.getFullYear();
+        m = now.getMonth() + 1;
+      }
+      // Nopember (11) & Desember (12) -> Y-(Y+1); Januari (1) s.d. Oktober (10) -> (Y-1)-Y
+      return m >= 11 ? `${y}-${y + 1}` : `${y - 1}-${y}`;
+    }
+
+    function isDateInBookYear(isoDateStr, bookYearPeriod) {
+      if (!isoDateStr || isoDateStr.length < 7) return false;
+      const ym = String(isoDateStr).slice(0, 7);
+      const { startYear, endYear } = parseBookYearBounds(bookYearPeriod);
+      return ym >= `${startYear}-11` && ym <= `${endYear}-10`;
+    }
+
+    function isSameBookYear(recordYearVal, bookYearPeriod) {
+      if (recordYearVal === undefined || recordYearVal === null || recordYearVal === '') return false;
+      return formatBookYearPeriod(recordYearVal) === formatBookYearPeriod(bookYearPeriod);
+    }
+
+    function getBookYearMonthSequence(bookYearPeriod) {
+      const { startYear, endYear } = parseBookYearBounds(bookYearPeriod);
+      return MONTHS_ID.map(m => {
+        const calYear = (m.no === '11' || m.no === '12') ? startYear : endYear;
+        return {
+          no: m.no,
+          nama: m.nama,
+          calYear,
+          ym: `${calYear}-${m.no}`,
+          labelWithYear: `${m.nama} (${calYear})`
+        };
+      });
+    }
 
     let enteredPin = '';
     let isAuthenticated = false;
@@ -2588,8 +2652,8 @@ function getAutoBackupScheduleStatus() {
     function getEmptyDatabase() {
       return {
         syncMeta: { revision: 1, lastUpdated: new Date().toISOString(), updatedBySession: CURRENT_SESSION_ID },
-        years: [2026, 2027],
-        openingKas: { 2026: 0, 2027: 0 },
+        years: ['2026-2027', '2027-2028'],
+        openingKas: { '2026-2027': 0, '2027-2028': 0 },
         shuConfig: { modal: 40, pinjam: 35, cadangan: 25 },
         securityConfig: {
           autoLockMinutes: 10,
@@ -2610,8 +2674,8 @@ function getAutoBackupScheduleStatus() {
     function getDefaultDatabase() {
       return {
         syncMeta: { revision: 1, lastUpdated: new Date().toISOString(), updatedBySession: CURRENT_SESSION_ID },
-        years: [2026, 2027],
-        openingKas: { 2026: 35000000, 2027: 52000000 },
+        years: ['2026-2027', '2027-2028'],
+        openingKas: { '2026-2027': 35000000, '2027-2028': 52000000 },
         shuConfig: { modal: 40, pinjam: 35, cadangan: 25 },
         securityConfig: {
           autoLockMinutes: 10,
@@ -2673,8 +2737,29 @@ function getAutoBackupScheduleStatus() {
       if (!parsed.syncMeta) {
         parsed.syncMeta = { revision: 1, lastUpdated: new Date().toISOString(), updatedBySession: CURRENT_SESSION_ID };
       }
-      if (!Array.isArray(parsed.years) || !parsed.years.length) parsed.years = [2026, 2027];
-      if (!parsed.openingKas) parsed.openingKas = { 2026: 0, 2027: 0 };
+      if (!Array.isArray(parsed.years) || !parsed.years.length) {
+        parsed.years = ['2026-2027', '2027-2028'];
+      } else {
+        parsed.years = Array.from(new Set(parsed.years.map(formatBookYearPeriod))).sort((a, b) => parseBookYearBounds(a).startYear - parseBookYearBounds(b).startYear);
+      }
+      if (!parsed.openingKas || typeof parsed.openingKas !== 'object') parsed.openingKas = {};
+      Object.keys(parsed.openingKas).forEach(k => {
+        const normKey = formatBookYearPeriod(k);
+        if (normKey !== k && parsed.openingKas[normKey] === undefined) {
+          parsed.openingKas[normKey] = Number(parsed.openingKas[k] || 0);
+        }
+      });
+      parsed.years.forEach(yr => {
+        if (parsed.openingKas[yr] === undefined) parsed.openingKas[yr] = 0;
+      });
+      if (parsed.openingSavings && typeof parsed.openingSavings === 'object') {
+        Object.keys(parsed.openingSavings).forEach(k => {
+          const normKey = formatBookYearPeriod(k);
+          if (normKey !== k && !parsed.openingSavings[normKey]) {
+            parsed.openingSavings[normKey] = parsed.openingSavings[k];
+          }
+        });
+      }
       if (!parsed.shuConfig) parsed.shuConfig = { modal: 40, pinjam: 35, cadangan: 25 };
       if (!Array.isArray(parsed.auditLogs)) parsed.auditLogs = [];
       if (!Array.isArray(parsed.members)) parsed.members = [];
@@ -3655,17 +3740,40 @@ function getAutoBackupScheduleStatus() {
       el('sidebarBackdrop').classList.toggle('show', open);
     }
 
+    let hasInitializedActiveBookYear = false;
+
     function getActiveYear() {
-      return Number(el('globalYearSelect').value || 2026);
+      const rawVal = el('globalYearSelect')?.value;
+      if (!rawVal) return detectActiveBookYearFromDate(new Date());
+      return formatBookYearPeriod(rawVal);
     }
 
     function syncYearSelectors() {
       const db = loadDB();
-      const years = Array.from(new Set(db.years || [2026, 2027])).sort((a, b) => a - b);
-      const cur = Number(el('globalYearSelect').value) || years[0];
-      el('globalYearSelect').innerHTML = years.map(y => `<option value="${y}" ${y === cur ? 'selected' : ''}>${y}</option>`).join('');
+      const detectedPeriod = detectActiveBookYearFromDate(new Date());
+      const rawYears = Array.isArray(db.years) && db.years.length ? db.years : ['2026-2027', '2027-2028'];
+      const yearsSet = new Set(rawYears.map(formatBookYearPeriod));
+      if (!hasInitializedActiveBookYear) {
+        yearsSet.add(detectedPeriod);
+      }
+      const years = Array.from(yearsSet).sort((a, b) => parseBookYearBounds(a).startYear - parseBookYearBounds(b).startYear);
+
+      let cur;
+      if (!hasInitializedActiveBookYear) {
+        cur = years.includes(detectedPeriod) ? detectedPeriod : years[0];
+        hasInitializedActiveBookYear = true;
+      } else {
+        const currentSelectVal = el('globalYearSelect')?.value ? formatBookYearPeriod(el('globalYearSelect').value) : '';
+        cur = years.includes(currentSelectVal) ? currentSelectVal : (years.includes(detectedPeriod) ? detectedPeriod : years[0]);
+      }
+
+      if (el('globalYearSelect')) {
+        el('globalYearSelect').innerHTML = years.map(y => `<option value="${y}" ${y === cur ? 'selected' : ''}>${y}</option>`).join('');
+      }
       if (el('kasYearSelect')) {
-        el('kasYearSelect').innerHTML = years.map(y => `<option value="${y}" ${y === cur ? 'selected' : ''}>${y}</option>`).join('');
+        const curKasVal = el('kasYearSelect').value ? formatBookYearPeriod(el('kasYearSelect').value) : cur;
+        const kasSelected = years.includes(curKasVal) ? curKasVal : cur;
+        el('kasYearSelect').innerHTML = years.map(y => `<option value="${y}" ${y === kasSelected ? 'selected' : ''}>${y}</option>`).join('');
       }
     }
 
@@ -3955,20 +4063,22 @@ function getAutoBackupScheduleStatus() {
        4. KALKULASI KEUANGAN & DASHBOARD
        ========================================================================== */
     function getSnapshotServiceReceivedInYear(row, year) {
+      const period = formatBookYearPeriod(year);
       const history = Array.isArray(row.riwayatPembayaran) ? row.riwayatPembayaran : [];
       if (history.length) {
         return history
-          .filter(h => String(h.tanggalIso || '').startsWith(String(year)))
+          .filter(h => isDateInBookYear(h.tanggalIso, period))
           .reduce((sum, h) => sum + Number(h.jasa || 0), 0);
       }
       // Legacy imported totals have no transaction dates; attribute them to the snapshot book year.
-      return Number(row.tahun) === Number(year) ? Number(row.jasaDibayar || 0) : 0;
+      return isSameBookYear(row.tahun, period) ? Number(row.jasaDibayar || 0) : 0;
     }
 
     function computeFinancialMetrics(year) {
+      const period = formatBookYearPeriod(year);
       const db = loadDB();
-      const opening = Number((db.openingKas || {})[year] || 0);
-      const yearKas = (db.kasTransactions || []).filter(k => String(k.tanggalIso || '').startsWith(String(year)));
+      const opening = Number((db.openingKas || {})[period] || 0);
+      const yearKas = (db.kasTransactions || []).filter(k => isDateInBookYear(k.tanggalIso, period));
       const totalMasuk = yearKas.reduce((a, b) => a + Number(b.masuk || 0), 0);
       const totalKeluar = yearKas.reduce((a, b) => a + Number(b.keluar || 0), 0);
       const saldoAkhirKas = opening + totalMasuk - totalKeluar;
@@ -3977,8 +4087,8 @@ function getAutoBackupScheduleStatus() {
       const activeLoans = (db.loans || []).filter(l => l.status === 'Berjalan');
       const pinjamanBeredar = activeLoans.reduce((a, b) => a + Number(b.sisaPokok || 0), 0);
 
-      const shuKotorPinjamanAktif = (db.loans || []).filter(l => Number(l.tahun) === year).reduce((a, b) => a + Number(b.jasaTerbayar || 0), 0);
-      const shuKotorSnapshot = (db.sisaOktoberRecords || []).reduce((a, r) => a + getSnapshotServiceReceivedInYear(r, year), 0);
+      const shuKotorPinjamanAktif = (db.loans || []).filter(l => isSameBookYear(l.tahun, period)).reduce((a, b) => a + Number(b.jasaTerbayar || 0), 0);
+      const shuKotorSnapshot = (db.sisaOktoberRecords || []).reduce((a, r) => a + getSnapshotServiceReceivedInYear(r, period), 0);
       const shuKotor = shuKotorPinjamanAktif + shuKotorSnapshot;
       const bebanOps = yearKas.filter(k => k.jenis === 'KELUAR' && k.kategori !== 'Pencairan Pinjaman').reduce((a, b) => a + Number(b.keluar || 0), 0);
       const shuBersih = Math.max(0, shuKotor - bebanOps);
@@ -4000,8 +4110,9 @@ function getAutoBackupScheduleStatus() {
       el('dashShuBersih').textContent = rupiah(f.shuBersih);
       el('dashSubShu').textContent = `SHU Kotor ${rupiah(f.shuKotor)} - Beban ${rupiah(f.bebanOps)}`;
 
-      const monthly = MONTHS_ID.map(m => {
-        const rows = f.yearKas.filter(k => (k.tanggalIso || '').slice(5, 7) === m.no);
+      const monthSeqDash = getBookYearMonthSequence(y);
+      const monthly = monthSeqDash.map(m => {
+        const rows = f.yearKas.filter(k => (k.tanggalIso || '').slice(0, 7) === m.ym);
         return {
           label: m.nama.slice(0, 3),
           masuk: rows.reduce((a, b) => a + Number(b.masuk || 0), 0),
@@ -4423,8 +4534,9 @@ function getAutoBackupScheduleStatus() {
     }
 
     function getYearSavingsTotal(db, memberId, year) {
-      const opening = getOpeningSavings(db, memberId, year);
-      const monthly = db.savings.filter(s => s.memberId === memberId && Number(s.tahun) === Number(year))
+      const period = formatBookYearPeriod(year);
+      const opening = getOpeningSavings(db, memberId, period);
+      const monthly = db.savings.filter(s => s.memberId === memberId && isSameBookYear(s.tahun, period))
         .reduce((sum, s) => sum + Number(s.sw || 0), 0);
       return opening + monthly;
     }
@@ -4432,7 +4544,7 @@ function getAutoBackupScheduleStatus() {
     function renderSimpananView() {
       const db = loadDB(), y = getActiveYear(), month = el('simpananMonthSelect').value;
       const activeMembers = db.members.filter(m => m.status === 'Aktif');
-      const paidIds = new Set(db.savings.filter(s => Number(s.tahun) === y && s.bulan === month).map(s => s.memberId));
+      const paidIds = new Set(db.savings.filter(s => isSameBookYear(s.tahun, y) && s.bulan === month).map(s => s.memberId));
       const paidCount = activeMembers.filter(m => paidIds.has(m.id)).length;
       const pct = activeMembers.length ? Math.round((paidCount / activeMembers.length) * 100) : 0;
       el('simpananProgressLabel').textContent = `${paidCount} / ${activeMembers.length} Anggota (${pct}%)`;
@@ -4448,7 +4560,7 @@ function getAutoBackupScheduleStatus() {
           <td data-label="No. Anggota">${m.noAnggota}</td><td data-label="Nama"><strong>${m.nama}</strong></td><td data-label="Unit Kerja">${m.unit || '-'}</td>
           <td data-label="SW Bulan Ini" class="num">${rupiah(m.swRate)}</td><td data-label="Saldo Awal" class="num">${rupiah(opening)}</td>
           <td data-label="Total Simpanan" class="num"><strong>${rupiah(total)}</strong></td>
-          <td data-label="Status">${isPaid ? `<span class="badge badge-success">Sudah Setor</span> <button type="button" class="btn btn-wa btn-sm" onclick="openSimpananReceipt('${m.id}', ${y}, '${month}')">Kwitansi WA</button>` : '<span class="badge badge-warning">Belum Setor</span>'}</td>
+          <td data-label="Status">${isPaid ? `<span class="badge badge-success">Sudah Setor</span> <button type="button" class="btn btn-wa btn-sm" onclick="openSimpananReceipt('${m.id}', '${y}', '${month}')">Kwitansi WA</button>` : '<span class="badge badge-warning">Belum Setor</span>'}</td>
         </tr>`;
       }).join('');
       updateSimpananSelectionSummary();
@@ -4461,7 +4573,7 @@ function getAutoBackupScheduleStatus() {
 
     function selectAllUnpaidSimpanan(selectAll) {
       const db = loadDB(), y = getActiveYear(), month = el('simpananMonthSelect').value;
-      const paidIds = new Set(db.savings.filter(s => Number(s.tahun) === y && s.bulan === month).map(s => s.memberId));
+      const paidIds = new Set(db.savings.filter(s => isSameBookYear(s.tahun, y) && s.bulan === month).map(s => s.memberId));
       selectedSimpananIds.clear();
       if (selectAll) db.members.filter(m => m.status === 'Aktif' && !paidIds.has(m.id)).forEach(m => selectedSimpananIds.add(m.id));
       renderSimpananView();
@@ -4499,8 +4611,9 @@ function getAutoBackupScheduleStatus() {
 
     function renderSaldoAwalTable() {
       const db = loadDB(), y = getActiveYear();
+      const { startYear, endYear } = parseBookYearBounds(y);
       db.openingSavings = db.openingSavings || {}; db.openingSavings[y] = db.openingSavings[y] || {};
-      el('saldoAwalPeriodLabel').textContent = `Saldo awal tahun buku ${y}: akumulasi November ${y-2} sampai Oktober ${y-1}.`;
+      el('saldoAwalPeriodLabel').textContent = `Saldo awal tahun buku ${y}: akumulasi Nopember ${startYear - 1} sampai Oktober ${endYear - 1}.`;
       el('saldoAwalTableBody').innerHTML = db.members.map(m => `<tr><td>${m.noAnggota}</td><td><strong>${m.nama}</strong></td><td class="num"><input type="number" min="0" step="1" class="form-control saldo-awal-inp" data-mid="${m.id}" value="${Number(db.openingSavings[y][m.id] || 0)}" style="max-width:190px;text-align:right;margin-left:auto"></td></tr>`).join('');
     }
 
@@ -4618,7 +4731,7 @@ function getAutoBackupScheduleStatus() {
 
       if (!memberId || pokok <= 0) { showToast('Pilih anggota dan masukkan nominal pinjaman yang valid.', true); return; }
 
-      const y = Number(dateIso.slice(0, 4)) || getActiveYear();
+      const y = dateIso ? detectActiveBookYearFromDate(dateIso) : getActiveYear();
       const metrics = computeFinancialMetrics(y);
       const db = metrics.db;
       const m = db.members.find(x => x.id === memberId);
@@ -4813,8 +4926,8 @@ function getAutoBackupScheduleStatus() {
       const allSimp = Math.max(1, db.savings.reduce((a, b) => a + Number(b.sw || 0) + Number(b.shr || 0), 0));
       const mSimp = db.savings.filter(s => s.memberId === memberId).reduce((a, b) => a + Number(b.sw || 0) + Number(b.shr || 0), 0);
 
-      const allJasa = Math.max(1, db.loans.filter(l => Number(l.tahun) === year).reduce((a, b) => a + Number(b.jasaTerbayar || 0), 0));
-      const mJasa = db.loans.filter(l => l.memberId === memberId && Number(l.tahun) === year).reduce((a, b) => a + Number(b.jasaTerbayar || 0), 0);
+      const allJasa = Math.max(1, db.loans.filter(l => isSameBookYear(l.tahun, year)).reduce((a, b) => a + Number(b.jasaTerbayar || 0), 0));
+      const mJasa = db.loans.filter(l => l.memberId === memberId && isSameBookYear(l.tahun, year)).reduce((a, b) => a + Number(b.jasaTerbayar || 0), 0);
 
       return Math.round((mSimp / allSimp) * poolModal + (mJasa / allJasa) * poolPinjam);
     }
@@ -4848,7 +4961,8 @@ function getAutoBackupScheduleStatus() {
       const d = new Date(`${loan.tanggalCair}T00:00:00`);
       if (Number.isNaN(d.getTime())) return tenor;
       const bulanMulai = d.getFullYear() * 12 + d.getMonth();
-      const bulanCutoff = d.getFullYear() * 12 + 9; // Oktober pada tahun pencairan
+      const cutoffYear = d.getMonth() >= 10 ? d.getFullYear() + 1 : d.getFullYear();
+      const bulanCutoff = cutoffYear * 12 + 9; // Oktober penutupan tahun buku
       const bulanTerpakai = Math.max(0, bulanCutoff - bulanMulai + 1);
       return Math.max(0, tenor - bulanTerpakai);
     }
@@ -4863,11 +4977,12 @@ function getAutoBackupScheduleStatus() {
     function renderSisaOktoberView() {
       const db = loadDB();
       const y = getActiveYear();
-      const importedRows = (db.sisaOktoberRecords || []).filter(r => Number(r.tahun) === Number(y));
+      const { endYear } = parseBookYearBounds(y);
+      const importedRows = (db.sisaOktoberRecords || []).filter(r => isSameBookYear(r.tahun, y));
       const usingImportedSnapshot = importedRows.length > 0;
       const oktLoans = (db.loans || []).filter(l =>
-        Number(l.tahun) === Number(y) &&
-        (l.tanggalCair || '').slice(0, 7) <= `${y}-10` &&
+        isSameBookYear(l.tahun, y) &&
+        (l.tanggalCair || '').slice(0, 7) <= `${endYear}-10` &&
         Number(l.sisaPokok) > 0
       );
 
@@ -5217,7 +5332,7 @@ function getAutoBackupScheduleStatus() {
       const db = loadDB();
       const y = getActiveYear();
       const headers = ['No. Akad','Nomor','Nama Peminjam','Sisa Pinjaman Per Oktober','Sisa Tenor (Bulan)','Jenis Pinjaman (11/22 Bulan)','Pokok Pinjaman Awal','Total Jasa (10%)','Jasa Dibayar','Metode Penyelesaian'];
-      const snapshots = (db.sisaOktoberRecords || []).filter(r => Number(r.tahun) === Number(y));
+      const snapshots = (db.sisaOktoberRecords || []).filter(r => isSameBookYear(r.tahun, y));
       const rows = snapshots.map((r,index) => ({
         'No. Akad':r.noAkad || '', 'Nomor':index+1, 'Nama Peminjam':r.namaPeminjam || '',
         'Sisa Pinjaman Per Oktober':Number(r.sisaPinjaman || 0), 'Sisa Tenor (Bulan)':Number(r.sisaTenor || 0),
@@ -5245,8 +5360,9 @@ function getAutoBackupScheduleStatus() {
         'Total Jasa (10%)', 'Jasa Dibayar',
         'Metode Penyelesaian'
       ];
-      const snapshots = (db.sisaOktoberRecords || []).filter(r => Number(r.tahun) === Number(y));
-      const loans = (db.loans || []).filter(l => Number(l.tahun) === Number(y) && (l.tanggalCair || '').slice(0, 7) <= `${y}-10` && Number(l.sisaPokok) > 0);
+      const { endYear } = parseBookYearBounds(y);
+      const snapshots = (db.sisaOktoberRecords || []).filter(r => isSameBookYear(r.tahun, y));
+      const loans = (db.loans || []).filter(l => isSameBookYear(l.tahun, y) && (l.tanggalCair || '').slice(0, 7) <= `${endYear}-10` && Number(l.sisaPokok) > 0);
       const sourceRows = snapshots.length ? snapshots : loans;
       const rows = sourceRows.map((item, index) => {
         const isSnapshot = snapshots.length > 0;
@@ -5425,7 +5541,7 @@ function getAutoBackupScheduleStatus() {
       el('shuPoolSub').textContent = `Modal ${pModal}% + Pinjam ${pPinjam}% (Cadangan ${pCad}%)`;
 
       const allSimp = Math.max(1, db.savings.reduce((a, b) => a + Number(b.sw || 0) + Number(b.shr || 0), 0));
-      const allJasaPinjamanAktif = db.loans.filter(l => Number(l.tahun) === y)
+      const allJasaPinjamanAktif = db.loans.filter(l => isSameBookYear(l.tahun, y))
         .reduce((a, b) => a + Number(b.jasaTerbayar || 0), 0);
       const allJasaSnapshot = (db.sisaOktoberRecords || [])
         .reduce((a, r) => a + getSnapshotServiceReceivedInYear(r, y), 0);
@@ -5439,7 +5555,7 @@ function getAutoBackupScheduleStatus() {
 
       tbody.innerHTML = db.members.map(m => {
         const mSimp = db.savings.filter(s => s.memberId === m.id).reduce((a, b) => a + Number(b.sw || 0) + Number(b.shr || 0), 0);
-        const mJasaAktif = db.loans.filter(l => l.memberId === m.id && Number(l.tahun) === y)
+        const mJasaAktif = db.loans.filter(l => l.memberId === m.id && isSameBookYear(l.tahun, y))
           .reduce((a, b) => a + Number(b.jasaTerbayar || 0), 0);
         const mJasaSnapshot = (db.sisaOktoberRecords || [])
           .filter(r => getSnapshotMemberId(r, db.members) === m.id)
@@ -5481,8 +5597,9 @@ function getAutoBackupScheduleStatus() {
        10. BUKU KAS & ROLLOVER TAHUN BUKU
        ========================================================================== */
     function loadBukuKas() {
-      const y = Number(el('kasYearSelect')?.value || getActiveYear());
+      const y = formatBookYearPeriod(el('kasYearSelect')?.value || getActiveYear());
       const f = computeFinancialMetrics(y);
+      const monthSequence = getBookYearMonthSequence(y);
 
       el('kasOpeningDisplay').textContent = rupiah(f.opening);
       el('kasTotalInDisplay').textContent = rupiah(f.totalMasuk);
@@ -5494,8 +5611,8 @@ function getAutoBackupScheduleStatus() {
         updateLiveRupiahHint('kasOpeningInput', 'kasOpeningHint');
       }
 
-      el('kasMonthlyBody').innerHTML = MONTHS_ID.map((m, i) => {
-        const rows = f.yearKas.filter(k => (k.tanggalIso || '').slice(5, 7) === m.no);
+      el('kasMonthlyBody').innerHTML = monthSequence.map((m, i) => {
+        const rows = f.yearKas.filter(k => (k.tanggalIso || '').slice(0, 7) === m.ym);
         const masuk = rows.reduce((a, b) => a + Number(b.masuk || 0), 0);
         const keluar = rows.reduce((a, b) => a + Number(b.keluar || 0), 0);
         const jasa = rows.filter(k =>
@@ -5504,7 +5621,7 @@ function getAutoBackupScheduleStatus() {
         return `
           <tr>
             <td>${i + 1}</td>
-            <td><strong>${m.nama}</strong></td>
+            <td><strong>${m.labelWithYear}</strong></td>
             <td class="num text-green">${rupiah(masuk)}</td>
             <td class="num text-red">${rupiah(keluar)}</td>
             <td class="num"><strong>${rupiah(masuk - keluar)}</strong></td>
@@ -5533,7 +5650,7 @@ function getAutoBackupScheduleStatus() {
 
     function saveKasOpening() {
       if (!guardWriteAction('mengubah saldo awal kas')) return;
-      const y = Number(el('kasYearSelect')?.value || getActiveYear());
+      const y = formatBookYearPeriod(el('kasYearSelect')?.value || getActiveYear());
       const val = Math.round(Number(el('kasOpeningInput').value) || 0);
       const db = loadDB();
       if (!db.openingKas) db.openingKas = {};
@@ -5541,7 +5658,7 @@ function getAutoBackupScheduleStatus() {
       appendAuditLog(db, 'KAS', `Mengatur saldo awal tahun buku ${y} menjadi ${rupiah(val)}`);
       saveDB(db);
       initAllViews();
-      showToast(`Saldo awal tahun ${y} disimpan: ${rupiah(val)}.`);
+      showToast(`Saldo awal tahun buku ${y} disimpan: ${rupiah(val)}.`);
     }
 
     async function saveKasTransaction() {
@@ -5586,24 +5703,34 @@ function getAutoBackupScheduleStatus() {
 
     function openRolloverYearModal() {
       if (!guardWriteAction('melakukan tutup buku tahunan')) return;
-      const curYear = getActiveYear();
-      const nextYear = curYear + 1;
-      const f = computeFinancialMetrics(curYear);
+      const dbSnap = loadDB();
+      const sortedYears = Array.from(new Set((dbSnap.years || []).map(formatBookYearPeriod)))
+        .sort((a, b) => parseBookYearBounds(a).startYear - parseBookYearBounds(b).startYear);
+      const baseYearPeriod = sortedYears.length ? sortedYears[sortedYears.length - 1] : getActiveYear();
+      const { startYear, endYear } = parseBookYearBounds(baseYearPeriod);
+      const nextYear = `${startYear + 1}-${endYear + 1}`;
+      const f = computeFinancialMetrics(baseYearPeriod);
       el('rolloverSummaryContent').innerHTML = `
-        <p>Tutup buku tahun <strong>${curYear}</strong> dan buka tahun buku <strong>${nextYear}</strong>:</p>
+        <p>Tutup buku periode <strong>${baseYearPeriod}</strong> dan buka tahun buku baru <strong>${nextYear}</strong> (Nopember ${startYear + 1} &ndash; Oktober ${endYear + 1}):</p>
         <ul style="margin:10px 0 0 18px">
-          <li>Saldo Akhir Kas ${curYear}: <strong>${rupiah(f.saldoAkhirKas)}</strong></li>
+          <li>Saldo Akhir Kas ${baseYearPeriod}: <strong>${rupiah(f.saldoAkhirKas)}</strong></li>
           <li>Saldo Awal Kas ${nextYear} otomatis menjadi: <strong class="text-green">${rupiah(f.saldoAkhirKas)}</strong></li>
         </ul>
       `;
       el('btnConfirmRollover').onclick = () => {
         const db = loadDB();
-        if (!db.years.includes(nextYear)) db.years.push(nextYear);
+        db.years = Array.from(new Set([...(db.years || []).map(formatBookYearPeriod), baseYearPeriod, nextYear]))
+          .sort((a, b) => parseBookYearBounds(a).startYear - parseBookYearBounds(b).startYear);
+        if (!db.openingKas) db.openingKas = {};
         db.openingKas[nextYear] = f.saldoAkhirKas;
-        appendAuditLog(db, 'SISTEM', `Tutup buku ${curYear} & buka tahun ${nextYear} (Saldo awal ${rupiah(f.saldoAkhirKas)})`);
+        if (!db.openingSavings) db.openingSavings = {};
+        if (!db.openingSavings[nextYear]) db.openingSavings[nextYear] = {};
+        appendAuditLog(db, 'SISTEM', `Tutup buku ${baseYearPeriod} & buka tahun buku ${nextYear} (Saldo awal ${rupiah(f.saldoAkhirKas)})`);
         saveDB(db);
         closeModal('rolloverYearModal');
-        el('globalYearSelect').value = String(nextYear);
+        syncYearSelectors();
+        el('globalYearSelect').value = nextYear;
+        if (el('kasYearSelect')) el('kasYearSelect').value = nextYear;
         initAllViews();
         showToast(`Tahun buku ${nextYear} dibuka dengan saldo awal ${rupiah(f.saldoAkhirKas)}.`);
       };
@@ -5689,11 +5816,11 @@ function getAutoBackupScheduleStatus() {
       const m = db.members.find(x => x.id === memberId);
       if (!m) { showToast('Data anggota tidak ditemukan.', true); return; }
 
-      const memberSavingsYear = db.savings.filter(s => s.memberId === m.id && Number(s.tahun) === y);
+      const memberSavingsYear = db.savings.filter(s => s.memberId === m.id && isSameBookYear(s.tahun, y));
       const totalSwYear = memberSavingsYear.reduce((a, b) => a + Number(b.sw || 0), 0);
       const totalShrYear = memberSavingsYear.reduce((a, b) => a + Number(b.shr || 0), 0);
       const totalSimpAllTime = db.savings.filter(s => s.memberId === m.id).reduce((a, b) => a + Number(b.sw || 0) + Number(b.shr || 0), 0);
-      const totalSimpOkt = memberSavingsYear.filter(s => String(s.bulan || '10') <= '10').reduce((a, b) => a + Number(b.sw || 0) + Number(b.shr || 0), 0);
+      const totalSimpOkt = memberSavingsYear.reduce((a, b) => a + Number(b.sw || 0) + Number(b.shr || 0), 0);
 
       const memberLoans = db.loans.filter(l => l.memberId === m.id);
       const totalSisaPinjaman = memberLoans.reduce((a, b) => a + Number(b.sisaPokok || 0), 0);
@@ -5703,18 +5830,18 @@ function getAutoBackupScheduleStatus() {
       const poolPinjam = f.shuBersih * ((Number(cfg.pinjam) || 0) / 100);
       const allSimp = Math.max(1, db.savings.reduce((a, b) => a + Number(b.sw || 0) + Number(b.shr || 0), 0));
       const mSimpAll = db.savings.filter(s => s.memberId === m.id).reduce((a, b) => a + Number(b.sw || 0) + Number(b.shr || 0), 0);
-      const allJasa = Math.max(1, db.loans.filter(l => Number(l.tahun) === y).reduce((a, b) => a + Number(b.jasaTerbayar || 0), 0));
-      const mJasa = db.loans.filter(l => l.memberId === m.id && Number(l.tahun) === y).reduce((a, b) => a + Number(b.jasaTerbayar || 0), 0);
+      const allJasa = Math.max(1, db.loans.filter(l => isSameBookYear(l.tahun, y)).reduce((a, b) => a + Number(b.jasaTerbayar || 0), 0));
+      const mJasa = db.loans.filter(l => l.memberId === m.id && isSameBookYear(l.tahun, y)).reduce((a, b) => a + Number(b.jasaTerbayar || 0), 0);
       const estShu = Math.round((mSimpAll / allSimp) * poolModal + (mJasa / allJasa) * poolPinjam);
 
-      const monthRowsHtml = MONTHS_ID.map(mo => {
+      const monthRowsHtml = getBookYearMonthSequence(y).map(mo => {
         const mRows = memberSavingsYear.filter(s => s.bulan === mo.no);
         const swVal = mRows.reduce((a, b) => a + Number(b.sw || 0), 0);
         const shrVal = mRows.reduce((a, b) => a + Number(b.shr || 0), 0);
         const hasSetor = mRows.length > 0 || (swVal + shrVal) > 0;
         return `
           <tr>
-            <td><strong>${mo.nama}</strong></td>
+            <td><strong>${mo.labelWithYear}</strong></td>
             <td class="num">${rupiah(swVal)}</td>
             <td class="num">${rupiah(shrVal)}</td>
             <td class="num"><strong>${rupiah(swVal + shrVal)}</strong></td>
@@ -5872,7 +5999,7 @@ function getAutoBackupScheduleStatus() {
 
       const anggotaRows = db.members.map((m, i) => {
         const mSimpAll = db.savings.filter(s => s.memberId === m.id).reduce((a, b) => a + Number(b.sw || 0) + Number(b.shr || 0), 0);
-        const mSimpOkt = db.savings.filter(s => s.memberId === m.id && Number(s.tahun) === y && String(s.bulan || '10') <= '10').reduce((a, b) => a + Number(b.sw || 0) + Number(b.shr || 0), 0);
+        const mSimpOkt = db.savings.filter(s => s.memberId === m.id && isSameBookYear(s.tahun, y)).reduce((a, b) => a + Number(b.sw || 0) + Number(b.shr || 0), 0);
         const mPinjSisa = db.loans.filter(l => l.memberId === m.id && l.status === 'Berjalan').reduce((a, b) => a + Number(b.sisaPokok || 0), 0);
         return {
           'No': i + 1,
@@ -5937,7 +6064,7 @@ function getAutoBackupScheduleStatus() {
 
       const shuRows = db.members.map((m, i) => {
         const mSimp = db.savings.filter(s => s.memberId === m.id).reduce((a, b) => a + Number(b.sw || 0) + Number(b.shr || 0), 0);
-        const mJasa = db.loans.filter(l => l.memberId === m.id && Number(l.tahun) === y).reduce((a, b) => a + Number(b.jasaTerbayar || 0), 0);
+        const mJasa = db.loans.filter(l => l.memberId === m.id && isSameBookYear(l.tahun, y)).reduce((a, b) => a + Number(b.jasaTerbayar || 0), 0);
         const sModal = Math.round((mSimp / allSimp) * poolModal);
         const sPinjam = Math.round((mJasa / allJasa) * poolPinjam);
         return {
@@ -6159,7 +6286,7 @@ function getAutoBackupScheduleStatus() {
       const db = loadDB();
       const m = db.members.find(x => x.id === memberId);
       if (!m) return;
-      const rows = db.savings.filter(s => s.memberId === memberId && Number(s.tahun) === Number(year) && s.bulan === month);
+      const rows = db.savings.filter(s => s.memberId === memberId && isSameBookYear(s.tahun, year) && s.bulan === month);
       const sw = rows.reduce((a, b) => a + Number(b.sw || 0), 0);
       const shr = rows.reduce((a, b) => a + Number(b.shr || 0), 0);
       const blnName = (MONTHS_ID.find(x => x.no === month) || { nama: month }).nama;
