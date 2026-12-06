@@ -1824,7 +1824,7 @@
               <button type="button" class="sub-tab-btn" data-ltab="rapb" onclick="switchLaporanTab('rapb')">RAPB &amp; Rencana Kerja</button>
               <button type="button" class="sub-tab-btn" data-ltab="auditlog" onclick="switchLaporanTab('auditlog')">Audit Log Aktivitas</button>
               <button type="button" class="sub-tab-btn admin-only" data-ltab="keamanan" onclick="switchLaporanTab('keamanan')">Keamanan PIN &amp; Reset</button>
-              <button type="button" class="sub-tab-btn" data-ltab="cloud" onclick="switchLaporanTab('cloud')">Cloud &amp; Deploy Online</button>
+              <button type="button" class="sub-tab-btn" data-ltab="cloud" onclick="switchLaporanTab('cloud')">Cloud &amp; Sinkronisasi (Firebase &amp; GAS)</button>
             </div>
 
             <div id="ltab-neraca" class="tab-content active">
@@ -1968,107 +1968,108 @@
 
             <div id="ltab-cloud" class="tab-content">
               <div style="display:grid;gap:16px">
-                <div style="padding:16px;background:var(--primary-soft);border:1px solid var(--primary-border);border-radius:var(--radius-md);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+
+                <!-- HEADER RINGKAS CLOUD & TES KONEKSI -->
+                <div style="padding:16px;background:var(--surface-alt);border:1px solid var(--border);border-radius:var(--radius-md);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
                   <div>
-                    <h4 style="font-size:14px;color:var(--primary-dark);margin-bottom:2px">&#128293; Firebase Realtime Database Terhubung (Project: imam84-e63cf)</h4>
-                    <p style="font-size:12px;color:var(--text-secondary)">Database otomatis tersinkronisasi real-time antar perangkat ke node <code>usp_pgri_klampis/sandbox</code> &amp; <code>usp_pgri_klampis/golive</code>.</p>
+                    <h4 style="font-size:14.5px;color:var(--text);margin-bottom:2px">&#9729;&#65039; Pusat Sinkronisasi Cloud (Firebase &amp; Google Apps Script)</h4>
+                    <p style="font-size:12px;color:var(--muted)">Fokus sinkronisasi real-time Firebase RTDB &amp; backend Google Apps Script (GAS) beserta uji koneksi masing-masing layanan.</p>
                   </div>
-                  <button type="button" class="btn btn-primary btn-sm" onclick="manualCloudSync()">Sync Firebase Sekarang</button>
+                  <button type="button" class="btn btn-primary btn-sm" onclick="testAllCloudConnections()">&#128268; Tes Koneksi Keduanya</button>
                 </div>
 
-                <div style="padding:16px;background:var(--accent-soft);border:1px solid var(--accent-border);border-radius:var(--radius-md);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+                <!-- PANEL TES KONEKSI FIREBASE & GAS -->
+                <div class="form-grid">
+                  <!-- KARTU FIREBASE -->
+                  <div style="padding:16px;background:var(--primary-soft);border:1px solid var(--primary-border);border-radius:var(--radius-md);display:flex;flex-direction:column;justify-content:space-between;gap:12px">
+                    <div>
+                      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap">
+                        <h4 style="font-size:14px;color:var(--primary-dark);margin:0">&#128293; Firebase Realtime Database</h4>
+                        <span class="badge badge-info" id="firebaseConnBadge">Memeriksa...</span>
+                      </div>
+                      <p style="font-size:12px;color:var(--text-secondary);line-height:1.5;margin-bottom:8px">
+                        Project: <code>imam84-e63cf</code><br>
+                        Node Aktif: <code id="firebaseActiveNodeLabel">usp_pgri_klampis/sandbox</code>
+                      </p>
+                      <div id="firebaseTestResult" style="padding:9px 11px;border-radius:8px;background:#ffffff;border:1px solid var(--primary-border);font-size:11.5px;color:var(--text-secondary);line-height:1.45">
+                        Klik <strong>Tes Koneksi Firebase</strong> untuk menguji latensi &amp; pembacaan node database.
+                      </div>
+                    </div>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap">
+                      <button type="button" class="btn btn-sm" onclick="testFirebaseConnection()">&#128268; Tes Koneksi Firebase</button>
+                      <button type="button" class="btn btn-primary btn-sm" onclick="syncFirebaseNow()">Sync Firebase Sekarang</button>
+                    </div>
+                  </div>
+
+                  <!-- KARTU GOOGLE APPS SCRIPT (GAS) -->
+                  <div style="padding:16px;background:var(--accent-soft);border:1px solid var(--accent-border);border-radius:var(--radius-md);display:flex;flex-direction:column;justify-content:space-between;gap:12px">
+                    <div>
+                      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap">
+                        <h4 style="font-size:14px;color:#0369a1;margin:0">&#128202; Google Apps Script (GAS)</h4>
+                        <span class="badge badge-info" id="gasConnBadge">Memeriksa...</span>
+                      </div>
+                      <div class="field-group" style="margin-bottom:8px">
+                        <label style="font-size:11px;color:#0369a1">URL Web App GAS (Opsional jika diakses di luar GAS)</label>
+                        <input type="url" id="gasWebAppUrlInput" class="form-control" style="padding:7px 10px;font-size:12px" placeholder="https://script.google.com/macros/s/.../exec" onchange="saveGasWebAppUrl()">
+                      </div>
+                      <div id="gasTestResult" style="padding:9px 11px;border-radius:8px;background:#ffffff;border:1px solid var(--accent-border);font-size:11.5px;color:var(--text-secondary);line-height:1.45">
+                        Klik <strong>Tes Koneksi GAS</strong> untuk menguji koneksi ke Google Apps Script &amp; Google Sheets.
+                      </div>
+                    </div>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap">
+                      <button type="button" class="btn btn-sm" onclick="testGasConnectionUi()">&#128268; Tes Koneksi GAS</button>
+                      <button type="button" class="btn btn-primary btn-sm" onclick="syncGasNow()">Sync GAS Sekarang</button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- SINKRONISASI MULTI-USER -->
+                <div style="padding:16px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
                   <div>
-                    <h4 style="font-size:14px;color:#0369a1;margin-bottom:2px">&#128257; Sinkronisasi Multi-User &amp; Conflict Guard (Real-Time Revision)</h4>
+                    <h4 style="font-size:14px;color:var(--text);margin-bottom:2px">&#128257; Sinkronisasi Multi-User &amp; Conflict Guard (Real-Time Revision)</h4>
                     <p style="font-size:12px;color:var(--text-secondary)" id="multiUserMetaInfo">Revisi Lokal: #1 &bull; ID Sesi Perangkat: -</p>
                   </div>
                   <button type="button" class="btn btn-primary btn-sm" onclick="checkRemoteVersionNow(true)">Cek Versi Terbaru Sekarang</button>
                 </div>
 
-                <div style="padding:18px;background:var(--primary-soft);border:1px solid var(--primary-border);border-radius:var(--radius-md)">
-                  <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:12px">
-                    <div>
-                      <h4 style="font-size:14.5px;color:var(--primary-dark);margin-bottom:3px">Jadwal Backup Otomatis ke Google Drive (Server Time-Driven Trigger)</h4>
-                      <p style="font-size:12px;color:var(--text-secondary)">Google Apps Script akan otomatis mencadangkan data ke folder <strong>BACKUP_USP_PGRI_KLAMPIS</strong> secara berkala tanpa perlu membuka aplikasi.</p>
-                    </div>
-                    <span class="badge badge-info" id="autoDriveScheduleBadge">Status Trigger: Belum Aktif</span>
-                  </div>
-
-                  <div class="form-grid" style="grid-template-columns:repeat(3,minmax(0,1fr));align-items:end;margin-bottom:12px">
-                    <div class="field-group">
-                      <label>Frekuensi Auto-Backup</label>
-                      <select id="driveBackupFreqSelect" class="form-control">
-                        <option value="DAILY" selected>Harian (Setiap Hari)</option>
-                        <option value="WEEKLY">Mingguan (Setiap Minggu)</option>
-                        <option value="OFF">Nonaktifkan Jadwal Otomatis</option>
-                      </select>
-                    </div>
-                    <div class="field-group">
-                      <label>Jam Eksekusi (WIB)</label>
-                      <select id="driveBackupHourSelect" class="form-control">
-                        <option value="0">00:00 - 01:00 WIB</option>
-                        <option value="6">06:00 - 07:00 WIB</option>
-                        <option value="12">12:00 - 13:00 WIB</option>
-                        <option value="18">18:00 - 19:00 WIB</option>
-                        <option value="21">21:00 - 22:00 WIB</option>
-                        <option value="22" selected>22:00 - 23:00 WIB (Direkomendasikan)</option>
-                        <option value="23">23:00 - 00:00 WIB</option>
-                      </select>
-                    </div>
-                    <div class="field-group">
-                      <label>Riwayat Eksekusi Auto-Backup</label>
-                      <input type="text" id="driveAutoBackupLastRun" class="form-control" readonly value="Belum pernah dijalankan">
-                    </div>
-                  </div>
-
-                  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between">
-                    <span style="font-size:11.5px;color:var(--primary-dark)">* Otomatis menyimpan maksimal 30 file terbaru agar kuota Google Drive tetap lega.</span>
-                    <div style="display:flex;gap:8px;flex-wrap:wrap">
-                      <button type="button" class="btn btn-sm" onclick="triggerTestAutoBackupDrive()">Uji Jalankan Auto-Backup Sekarang</button>
-                      <button type="button" class="btn btn-primary btn-sm admin-only" onclick="saveDriveAutoBackupSchedule()">Aktifkan Jadwal Auto-Backup Drive</button>
-                    </div>
-                  </div>
-                </div>
-
-                <div style="padding:18px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md)">
-                  <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px">
-                    <div>
-                      <h4 style="font-size:14.5px;color:var(--text);margin-bottom:3px">&#128194; Riwayat Versi Backup Google Drive &amp; Pemulihan Cepat (Restore)</h4>
-                      <p style="font-size:12px;color:var(--muted)" id="driveBackupListSub">Daftar titik pemulihan (snapshot) dari folder BACKUP_USP_PGRI_KLAMPIS.</p>
-                    </div>
-                    <div style="display:flex;gap:8px;flex-wrap:wrap">
-                      <button type="button" class="btn btn-sm" onclick="refreshDriveBackupHistory(true)">&#128260; Muat Ulang Daftar</button>
-                      <button type="button" class="btn btn-primary btn-sm" onclick="backupDatabaseJson()">+ Buat Titik Backup Baru</button>
-                    </div>
-                  </div>
-                  <div class="table-container mobile-cards">
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>Nama File Backup (.json)</th>
-                          <th>Waktu Dibuat</th>
-                          <th>Sumber / Ukuran</th>
-                          <th>Ringkasan Data</th>
-                          <th>Aksi Pemulihan</th>
-                        </tr>
-                      </thead>
-                      <tbody id="driveBackupHistoryBody"></tbody>
-                    </table>
-                  </div>
-                </div>
-
+                <!-- KODE BACKEND GOOGLE APPS SCRIPT -->
                 <div style="padding:16px;background:var(--surface-alt);border:1px solid var(--border);border-radius:var(--radius-md)">
                   <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
                     <div>
                       <h4 style="font-size:14px;color:var(--text)">Kode Backend Google Apps Script (<code>Code.gs</code>)</h4>
-                      <p style="font-size:12px;color:var(--muted)">Salin kode ini ke Google Sheets &rarr; Ekstensi &rarr; Apps Script, lalu Deploy sebagai Web App.</p>
+                      <p style="font-size:12px;color:var(--muted)">Salin kode ini ke Google Sheets &rarr; Ekstensi &rarr; Apps Script, lalu Deploy sebagai Web App (sudah mendukung <code>testGasConnection</code>).</p>
                     </div>
                     <button type="button" class="btn btn-primary btn-sm" onclick="copyGasBackendCode()">Salin Kode Code.gs</button>
                   </div>
-                  <textarea id="gasBackendCodeArea" class="form-control" rows="16" readonly style="font-family:monospace;font-size:11.5px;background:#0f172a;color:#e2e8f0">function doGet() {
+                  <textarea id="gasBackendCodeArea" class="form-control" rows="16" readonly style="font-family:monospace;font-size:11.5px;background:#0f172a;color:#e2e8f0">function doGet(e) {
+  if (e && e.parameter && e.parameter.action === 'ping') {
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var info = {
+      ok: true,
+      service: 'Google Apps Script (USP-PGRI Cab. Klampis)',
+      spreadsheet: ss ? ss.getName() : '-',
+      timestamp: new Date().toISOString()
+    };
+    return ContentService.createTextOutput(JSON.stringify(info))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
   return HtmlService.createHtmlOutputFromFile('Index')
     .setTitle('USP-PGRI Cab. Klampis - USP DIGITAL V2.1.4')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+function testGasConnection(workspaceMode) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheetName = workspaceMode === 'golive' ? 'USP_DB_GOLIVE' : 'USP_DB';
+  var sheet = ss.getSheetByName(sheetName);
+  return {
+    ok: true,
+    spreadsheetName: ss.getName(),
+    sheetName: sheetName,
+    sheetExists: Boolean(sheet),
+    timestamp: new Date().toISOString()
+  };
 }
 
 function loadCloudState(workspaceMode) {
@@ -2105,136 +2106,9 @@ function saveCloudState(stateObj, workspaceMode) {
   }
   sheet.getRange('A2').setValue('Last Sync: ' + new Date().toLocaleString('id-ID'));
   return { ok: true, syncedAt: new Date().toISOString(), meta: stateObj.syncMeta || null };
-}
-
-function getOrCreateBackupFolder_() {
-  var folderName = 'BACKUP_USP_PGRI_KLAMPIS';
-  var folders = DriveApp.getFoldersByName(folderName);
-  return folders.hasNext() ? folders.next() : DriveApp.createFolder(folderName);
-}
-
-function cleanupOldAutoBackups_(folder, maxKeep) {
-  var files = folder.getFiles();
-  var list = [];
-  while (files.hasNext()) {
-    var f = files.next();
-    if (f.getName().indexOf('AutoBackup_USP_PGRI_Cab_Klampis_') === 0) {
-      list.push({ file: f, created: f.getDateCreated().getTime() });
-    }
-  }
-  list.sort(function(a, b) { return b.created - a.created; });
-  for (var i = maxKeep; i < list.length; i++) {
-    list[i].file.setTrashed(true);
-  }
-}
-
-function saveBackupToGoogleDrive(fileName, jsonString) {
-  var folder = getOrCreateBackupFolder_();
-  var file = folder.createFile(fileName, jsonString, MimeType.PLAIN_TEXT);
-  return {
-    ok: true,
-    fileId: file.getId(),
-    fileName: file.getName(),
-    fileUrl: file.getUrl(),
-    folderName: folder.getName()
-  };
-}
-
-function listDriveBackups() {
-  var folder = getOrCreateBackupFolder_();
-  var files = folder.getFiles();
-  var results = [];
-  while (files.hasNext()) {
-    var f = files.next();
-    var name = f.getName();
-    if (name.indexOf('.json') !== -1) {
-      results.push({
-        id: f.getId(),
-        name: name,
-        createdAt: Utilities.formatDate(f.getDateCreated(), 'Asia/Jakarta', 'dd/MM/yyyy HH:mm') + ' WIB',
-        timestampMs: f.getDateCreated().getTime(),
-        sizeKb: Math.max(1, Math.round(f.getSize() / 1024)) + ' KB',
-        url: f.getUrl()
-      });
-    }
-  }
-  results.sort(function(a, b) { return b.timestampMs - a.timestampMs; });
-  return { ok: true, folderName: folder.getName(), files: results.slice(0, 20) };
-}
-
-function restoreDriveBackup(fileId) {
-  var file = DriveApp.getFileById(fileId);
-  var raw = file.getBlob().getDataAsString('UTF-8');
-  var parsed = JSON.parse(raw);
-  return { ok: true, fileName: file.getName(), data: parsed };
-}
-
-function runScheduledAutoBackup() {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var sheet = ss.getSheetByName('USP_DB_GOLIVE') || ss.getSheetByName('USP_DB') || ss.getSheetByName('USP_DB_STATE');
-  if (!sheet) return { ok: false, message: 'Sheet database belum memiliki data.' };
-  var rawJson = sheet.getRange('A1').getValue();
-  if (!rawJson) return { ok: false, message: 'Data database kosong.' };
-
-  var now = new Date();
-  var stamp = Utilities.formatDate(now, 'Asia/Jakarta', 'yyyy-MM-dd_HHmm');
-  var fileName = 'AutoBackup_USP_PGRI_Cab_Klampis_' + stamp + '.json';
-  var folder = getOrCreateBackupFolder_();
-  var file = folder.createFile(fileName, rawJson, MimeType.PLAIN_TEXT);
-  cleanupOldAutoBackups_(folder, 30);
-
-  var runLog = Utilities.formatDate(now, 'Asia/Jakarta', 'dd/MM/yyyy HH:mm') + ' WIB (' + fileName + ')';
-  PropertiesService.getScriptProperties().setProperty('LAST_AUTO_BACKUP_LOG', runLog);
-  sheet.getRange('A3').setValue('Last Auto-Backup Drive: ' + runLog);
-
-  return { ok: true, fileName: file.getName(), runLog: runLog, folderName: folder.getName() };
-}
-
-function setupAutoBackupTrigger(frequency, hour) {
-  var triggers = ScriptApp.getProjectTriggers();
-  for (var i = 0; i < triggers.length; i++) {
-    if (triggers[i].getHandlerFunction() === 'runScheduledAutoBackup') {
-      ScriptApp.deleteTrigger(triggers[i]);
-    }
-  }
-
-  var props = PropertiesService.getScriptProperties();
-  if (frequency === 'OFF') {
-    props.setProperty('AUTO_BACKUP_SCHEDULE', JSON.stringify({ frequency: 'OFF', hour: Number(hour || 22), active: false }));
-    return { ok: true, active: false, label: 'Nonaktif' };
-  }
-
-  var h = Number(hour);
-  if (isNaN(h) || h < 0 || h > 23) h = 22;
-  var builder = ScriptApp.newTrigger('runScheduledAutoBackup').timeBased().atHour(h);
-  if (frequency === 'WEEKLY') {
-    builder.everyWeeks(1).onWeekDay(ScriptApp.WeekDay.SUNDAY).create();
-  } else {
-    builder.everyDays(1).create();
-  }
-
-  var info = { frequency: frequency, hour: h, active: true };
-  props.setProperty('AUTO_BACKUP_SCHEDULE', JSON.stringify(info));
-  return { ok: true, active: true, schedule: info };
-}
-
-function getAutoBackupScheduleStatus() {
-  var props = PropertiesService.getScriptProperties();
-  var rawSched = props.getProperty('AUTO_BACKUP_SCHEDULE');
-  var lastLog = props.getProperty('LAST_AUTO_BACKUP_LOG') || 'Belum pernah dijalankan';
-  var triggers = ScriptApp.getProjectTriggers();
-  var hasTrigger = false;
-  for (var i = 0; i < triggers.length; i++) {
-    if (triggers[i].getHandlerFunction() === 'runScheduledAutoBackup') {
-      hasTrigger = true;
-      break;
-    }
-  }
-  var parsed = rawSched ? JSON.parse(rawSched) : { frequency: 'OFF', hour: 22, active: false };
-  parsed.active = hasTrigger;
-  return { ok: true, schedule: parsed, lastRun: lastLog };
 }</textarea>
                 </div>
+
               </div>
             </div>
           </div>
@@ -3393,6 +3267,221 @@ function getAutoBackupScheduleStatus() {
       }
     };
 
+    const GAS_WEBAPP_URL_KEY = 'USP_PGRI_KLAMPIS_GAS_URL';
+
+    function saveGasWebAppUrl() {
+      const inp = el('gasWebAppUrlInput');
+      if (!inp) return;
+      localStorage.setItem(GAS_WEBAPP_URL_KEY, inp.value.trim());
+    }
+
+    function refreshCloudConnectionCards() {
+      const fbBadge = el('firebaseConnBadge');
+      const fbNode = el('firebaseActiveNodeLabel');
+      const gasBadge = el('gasConnBadge');
+      const gasUrlInp = el('gasWebAppUrlInput');
+
+      if (fbNode) fbNode.textContent = getFirebaseWorkspacePath();
+      if (fbBadge) {
+        if (!CloudStorageBridge.isFirebase()) {
+          fbBadge.className = 'badge badge-danger';
+          fbBadge.textContent = 'SDK Tidak Tersedia';
+        } else if (firebaseConnected) {
+          fbBadge.className = 'badge badge-success';
+          fbBadge.textContent = 'Terhubung';
+        } else {
+          fbBadge.className = 'badge badge-warning';
+          fbBadge.textContent = 'Offline / Menunggu';
+        }
+      }
+
+      if (gasUrlInp && !gasUrlInp.value) {
+        gasUrlInp.value = localStorage.getItem(GAS_WEBAPP_URL_KEY) || '';
+      }
+      if (gasBadge) {
+        if (CloudStorageBridge.isGas()) {
+          gasBadge.className = 'badge badge-success';
+          gasBadge.textContent = 'Aktif (Web App GAS)';
+        } else if (localStorage.getItem(GAS_WEBAPP_URL_KEY)) {
+          gasBadge.className = 'badge badge-info';
+          gasBadge.textContent = 'URL Eksternal Siap';
+        } else {
+          gasBadge.className = 'badge badge-warning';
+          gasBadge.textContent = 'Mode Lokal (Non-GAS)';
+        }
+      }
+    }
+
+    function testFirebaseConnection() {
+      const badge = el('firebaseConnBadge');
+      const box = el('firebaseTestResult');
+      const path = getFirebaseWorkspacePath();
+      if (el('firebaseActiveNodeLabel')) el('firebaseActiveNodeLabel').textContent = path;
+
+      if (!CloudStorageBridge.isFirebase()) {
+        if (badge) { badge.className = 'badge badge-danger'; badge.textContent = 'Gagal'; }
+        if (box) box.innerHTML = '<strong style="color:var(--danger)">SDK Firebase belum termuat.</strong> Periksa koneksi internet Anda.';
+        showToast('SDK Firebase tidak tersedia.', true);
+        return Promise.resolve(false);
+      }
+
+      if (badge) { badge.className = 'badge badge-info'; badge.textContent = 'Menguji...'; }
+      if (box) box.textContent = 'Menghubungi server Firebase Realtime Database...';
+      const t0 = performance.now();
+
+      return new Promise((resolve) => {
+        let done = false;
+        const timer = setTimeout(() => {
+          if (done) return;
+          done = true;
+          if (badge) { badge.className = 'badge badge-danger'; badge.textContent = 'Timeout'; }
+          if (box) box.innerHTML = '<strong style="color:var(--danger)">Koneksi Firebase timeout (&gt;6 detik).</strong> Pastikan jaringan internet stabil.';
+          showToast('Tes koneksi Firebase timeout.', true);
+          resolve(false);
+        }, 6000);
+
+        firebaseDb.ref(path + '/syncMeta').once('value')
+          .then((snap) => {
+            if (done) return;
+            done = true;
+            clearTimeout(timer);
+            const ms = Math.max(1, Math.round(performance.now() - t0));
+            const meta = snap.val();
+            const revText = meta && meta.revision ? `Revisi #${meta.revision}` : 'Node kosong (siap diisi)';
+            if (badge) { badge.className = 'badge badge-success'; badge.textContent = `Terhubung (${ms} ms)`; }
+            if (box) {
+              box.innerHTML = `<strong style="color:var(--primary-dark)">&#9989; Koneksi Firebase berhasil!</strong><br>Latensi: <strong>${ms} ms</strong> &bull; Node: <code>${path}</code> &bull; Status: <strong>${revText}</strong>`;
+            }
+            showToast(`Firebase terhubung (${ms} ms).`);
+            resolve(true);
+          })
+          .catch((err) => {
+            if (done) return;
+            done = true;
+            clearTimeout(timer);
+            if (badge) { badge.className = 'badge badge-danger'; badge.textContent = 'Error'; }
+            if (box) box.innerHTML = `<strong style="color:var(--danger)">&#10060; Gagal terhubung ke Firebase:</strong> ${escapeHtml(err && err.message ? err.message : String(err))}`;
+            showToast('Tes koneksi Firebase gagal.', true);
+            resolve(false);
+          });
+      });
+    }
+
+    function testGasConnectionUi() {
+      const badge = el('gasConnBadge');
+      const box = el('gasTestResult');
+      const mode = getWorkspaceMode();
+      const t0 = performance.now();
+
+      if (CloudStorageBridge.isGas()) {
+        if (badge) { badge.className = 'badge badge-info'; badge.textContent = 'Menguji...'; }
+        if (box) box.textContent = 'Menghubungi Google Apps Script & Spreadsheet...';
+        return new Promise((resolve) => {
+          google.script.run
+            .withSuccessHandler((res) => {
+              const ms = Math.max(1, Math.round(performance.now() - t0));
+              if (res && res.ok) {
+                if (badge) { badge.className = 'badge badge-success'; badge.textContent = `Terhubung (${ms} ms)`; }
+                if (box) {
+                  box.innerHTML = `<strong style="color:#0369a1">&#9989; Koneksi GAS berhasil!</strong><br>Latensi: <strong>${ms} ms</strong> &bull; Spreadsheet: <strong>${escapeHtml(res.spreadsheetName || '-')}</strong> &bull; Sheet: <code>${escapeHtml(res.sheetName || '-')}</code>`;
+                }
+                showToast(`GAS terhubung (${ms} ms).`);
+                resolve(true);
+              } else {
+                if (badge) { badge.className = 'badge badge-danger'; badge.textContent = 'Gagal'; }
+                if (box) box.innerHTML = '<strong style="color:var(--danger)">&#10060; Respon GAS tidak valid.</strong>';
+                resolve(false);
+              }
+            })
+            .withFailureHandler((err) => {
+              if (badge) { badge.className = 'badge badge-danger'; badge.textContent = 'Error'; }
+              if (box) box.innerHTML = `<strong style="color:var(--danger)">&#10060; Gagal memanggil GAS:</strong> ${escapeHtml(err && err.message ? err.message : String(err))}<br><span style="color:var(--muted)">Pastikan fungsi <code>testGasConnection</code> sudah ada di Code.gs.</span>`;
+              showToast('Tes koneksi GAS gagal.', true);
+              resolve(false);
+            })
+            .testGasConnection(mode);
+        });
+      }
+
+      const webAppUrl = (el('gasWebAppUrlInput')?.value || localStorage.getItem(GAS_WEBAPP_URL_KEY) || '').trim();
+      if (!webAppUrl) {
+        if (badge) { badge.className = 'badge badge-warning'; badge.textContent = 'Mode Lokal'; }
+        if (box) {
+          box.innerHTML = '<strong>Aplikasi berjalan secara lokal (di luar Web App GAS).</strong><br>Buka lewat URL Deployment GAS atau tempel URL Web App GAS di atas untuk tes ping.';
+        }
+        showToast('Mode lokal: masukkan URL Web App GAS atau buka lewat Apps Script.', true);
+        return Promise.resolve(false);
+      }
+
+      if (badge) { badge.className = 'badge badge-info'; badge.textContent = 'Menguji URL...'; }
+      if (box) box.textContent = 'Menguji ping ke URL Web App GAS...';
+      const pingUrl = webAppUrl + (webAppUrl.includes('?') ? '&' : '?') + 'action=ping';
+
+      return fetch(pingUrl, { method: 'GET', mode: 'cors' })
+        .then(async (resp) => {
+          const ms = Math.max(1, Math.round(performance.now() - t0));
+          const txt = await resp.text();
+          let parsed = null;
+          try { parsed = JSON.parse(txt); } catch (e) {}
+          if (resp.ok && parsed && parsed.ok) {
+            if (badge) { badge.className = 'badge badge-success'; badge.textContent = `Terhubung (${ms} ms)`; }
+            if (box) {
+              box.innerHTML = `<strong style="color:#0369a1">&#9989; Ping Web App GAS berhasil!</strong><br>Latensi: <strong>${ms} ms</strong> &bull; Spreadsheet: <strong>${escapeHtml(parsed.spreadsheet || '-')}</strong>`;
+            }
+            showToast(`Web App GAS merespons (${ms} ms).`);
+            return true;
+          }
+          if (badge) { badge.className = 'badge badge-warning'; badge.textContent = `HTTP ${resp.status}`; }
+          if (box) box.innerHTML = `<strong>URL merespons (HTTP ${resp.status}).</strong> Pastikan <code>doGet(e)</code> versi terbaru sudah di-deploy dengan akses <em>Anyone</em>.`;
+          return false;
+        })
+        .catch((err) => {
+          if (badge) { badge.className = 'badge badge-danger'; badge.textContent = 'Gagal / CORS'; }
+          if (box) {
+            box.innerHTML = `<strong style="color:var(--danger)">&#10060; Tidak dapat menjangkau URL GAS dari browser lokal:</strong> ${escapeHtml(err && err.message ? err.message : String(err))}. Buka aplikasi langsung dari URL Web App GAS untuk koneksi penuh.`;
+          }
+          showToast('Gagal menghubungi URL GAS.', true);
+          return false;
+        });
+    }
+
+    async function testAllCloudConnections() {
+      await testFirebaseConnection();
+      await testGasConnectionUi();
+    }
+
+    function syncFirebaseNow() {
+      if (!CloudStorageBridge.isFirebase()) {
+        showToast('SDK Firebase belum tersedia.', true);
+        return;
+      }
+      CloudStorageBridge.pullFromCloud(() => {
+        CloudStorageBridge.pushToCloud(loadDB());
+        initAllViews();
+        showToast('Sinkronisasi Firebase Realtime Database selesai.');
+      });
+    }
+
+    function syncGasNow() {
+      if (!CloudStorageBridge.isGas()) {
+        showToast('Buka aplikasi dari URL Web App Google Apps Script untuk sinkronisasi GAS langsung.', true);
+        testGasConnectionUi();
+        return;
+      }
+      CloudStorageBridge.updateIndicator('Sync GAS...');
+      google.script.run
+        .withSuccessHandler(() => {
+          CloudStorageBridge.updateIndicator();
+          initAllViews();
+          showToast('Sinkronisasi ke Google Apps Script / Sheets berhasil.');
+        })
+        .withFailureHandler((err) => {
+          CloudStorageBridge.updateIndicator('Gagal Sync GAS');
+          showToast('Gagal sync GAS: ' + (err && err.message ? err.message : err), true);
+        })
+        .saveCloudState(loadDB(), getWorkspaceMode());
+    }
+
     function manualCloudSync() {
       if (CloudStorageBridge.isFirebase()) {
         CloudStorageBridge.pullFromCloud(() => {
@@ -3878,12 +3967,6 @@ function getAutoBackupScheduleStatus() {
         if (banner) banner.classList.remove('show');
       }
     }
-
-    // Ekspos handler login secara eksplisit untuk keypad dan pilihan peran.
-    window.selectLoginRole = selectLoginRole;
-    window.pressPinDigit = pressPinDigit;
-    window.backspacePin = backspacePin;
-    window.clearPin = clearPin;
 
     document.addEventListener('keydown', (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -5744,7 +5827,7 @@ function getAutoBackupScheduleStatus() {
           const db = loadDB();
           // Snapshot posisi Oktober dikelola sendiri; tidak mengubah db.loans,
           // angsuran, saldo simpanan, kas, atau transaksi pinjaman utama.
-          db.sisaOktoberRecords = (db.sisaOktoberRecords || []).filter(r => Number(r.tahun) !== Number(y)).concat(imported);
+          db.sisaOktoberRecords = (db.sisaOktoberRecords || []).filter(r => !isSameBookYear(r.tahun, y)).concat(imported);
           appendAuditLog(db, 'PINJAMAN', `Import snapshot Sisa Pinjaman Oktober: ${imported.length} baris dari ${file.name}; ${skipped} dilewati; ${invalid} nilai tidak valid.`);
           saveDB(db);
           initAllViews();
@@ -6001,8 +6084,7 @@ function getAutoBackupScheduleStatus() {
       if (tabName === 'auditlog') renderAuditLogTable();
       if (tabName === 'cloud') {
         updateMultiUserMetaUi();
-        refreshDriveScheduleUi();
-        refreshDriveBackupHistory(false);
+        refreshCloudConnectionCards();
       }
     }
 
