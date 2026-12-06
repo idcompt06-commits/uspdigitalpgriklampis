@@ -2106,6 +2106,55 @@ function saveCloudState(stateObj, workspaceMode) {
   }
   sheet.getRange('A2').setValue('Last Sync: ' + new Date().toLocaleString('id-ID'));
   return { ok: true, syncedAt: new Date().toISOString(), meta: stateObj.syncMeta || null };
+}
+
+var TARGET_DRIVE_FOLDER_ID = '1Q9_6wrEIzjrI1KizWrTyDHlunrAbtlrO';
+
+function getOrCreateBackupFolder_() {
+  if (TARGET_DRIVE_FOLDER_ID) {
+    try {
+      return DriveApp.getFolderById(TARGET_DRIVE_FOLDER_ID);
+    } catch (e) {}
+  }
+  var folderName = 'BACKUP_USP_PGRI_KLAMPIS';
+  var folders = DriveApp.getFoldersByName(folderName);
+  return folders.hasNext() ? folders.next() : DriveApp.createFolder(folderName);
+}
+
+function saveBackupToGoogleDrive(fileName, contentString, mimeType, isBase64) {
+  var folder = getOrCreateBackupFolder_();
+  var file;
+  if (isBase64) {
+    var bytes = Utilities.base64Decode(contentString);
+    var blob = Utilities.newBlob(bytes, mimeType || 'application/octet-stream', fileName);
+    file = folder.createFile(blob);
+  } else {
+    file = folder.createFile(fileName, contentString, mimeType || MimeType.PLAIN_TEXT);
+  }
+  return {
+    ok: true,
+    fileId: file.getId(),
+    fileName: file.getName(),
+    fileUrl: file.getUrl(),
+    folderName: folder.getName()
+  };
+}
+
+function doPost(e) {
+  try {
+    var raw = e && e.postData && e.postData.contents ? e.postData.contents : '{}';
+    var payload = JSON.parse(raw);
+    if (payload.action === 'saveFile' && payload.fileName && payload.content !== undefined) {
+      var res = saveBackupToGoogleDrive(payload.fileName, payload.content, payload.mimeType, Boolean(payload.isBase64));
+      return ContentService.createTextOutput(JSON.stringify(res))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+    return ContentService.createTextOutput(JSON.stringify({ ok: false, message: 'Aksi tidak dikenal.' }))
+      .setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService.createTextOutput(JSON.stringify({ ok: false, message: String(err) }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
 }</textarea>
                 </div>
 
@@ -5682,7 +5731,7 @@ function saveCloudState(stateObj, workspaceMode) {
       ws['!cols']=[{wch:18},{wch:8},{wch:28},{wch:25},{wch:18},{wch:24},{wch:22},{wch:18},{wch:16},{wch:24}];
       const wb=XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb,ws,`Sisa_Pinjaman_Okt_${y}`);
-      XLSX.writeFile(wb,`Sisa_Pinjaman_Oktober_${y}_USP_PGRI_Klampis.xlsx`);
+      exportWorkbookAndSaveToDrive(wb,`Sisa_Pinjaman_Oktober_${y}_USP_PGRI_Klampis.xlsx`);
     }
 
     function downloadTemplateSisaOktober() {
@@ -6437,7 +6486,7 @@ function saveCloudState(stateObj, workspaceMode) {
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(auditRows), '07_Audit_Log');
 
       const fileName = `Paket_Laporan_RAT_${y}_USP_PGRI_Klampis.xlsx`;
-      XLSX.writeFile(wb, fileName);
+      exportWorkbookAndSaveToDrive(wb, fileName);
       recordBackupCompleted('Paket Laporan RAT Excel (.xlsx)');
       showToast(`Berhasil mengunduh ${fileName} (7 Sheet Lengkap).`);
     }
@@ -6476,7 +6525,7 @@ function saveCloudState(stateObj, workspaceMode) {
       }));
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Audit_Log');
-      XLSX.writeFile(wb, `Audit_Log_USP_PGRI_Klampis_${new Date().toISOString().slice(0, 10)}.xlsx`);
+      exportWorkbookAndSaveToDrive(wb, `Audit_Log_USP_PGRI_Klampis_${new Date().toISOString().slice(0, 10)}.xlsx`);
     }
 
     async function changeSuperAdminPin() {
@@ -6539,8 +6588,72 @@ function saveCloudState(stateObj, workspaceMode) {
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(db.savings), 'Simpanan');
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(db.loans), 'Pinjaman');
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(db.kasTransactions), 'Buku_Kas');
-      XLSX.writeFile(wb, `Laporan_USP_PGRI_Klampis_${y}.xlsx`);
+      exportWorkbookAndSaveToDrive(wb, `Laporan_USP_PGRI_Klampis_${y}.xlsx`);
       recordBackupCompleted('Export Excel (.xlsx)');
+    }
+
+    function saveFileToGoogleDrive(fileName, contentString, mimeType, isBase64 = false, onDone = null) {
+      if (CloudStorageBridge.isGas()) {
+        google.script.run
+          .withSuccessHandler((res) => {
+            showToast(`Tersimpan ke Google Drive (${res.folderName}/${res.fileName}).`);
+            if (onDone) onDone(true, res);
+          })
+          .withFailureHandler((err) => {
+            showToast('Gagal simpan ke Google Drive: ' + (err && err.message ? err.message : err), true);
+            if (onDone) onDone(false, null);
+          })
+          .saveBackupToGoogleDrive(fileName, contentString, mimeType, isBase64);
+        return true;
+      }
+
+      const webAppUrl = (el('gasWebAppUrlInput')?.value || localStorage.getItem(GAS_WEBAPP_URL_KEY) || '').trim();
+      if (!webAppUrl) {
+        if (onDone) onDone(false, null);
+        return false;
+      }
+
+      fetch(webAppUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          action: 'saveFile',
+          fileName,
+          content: contentString,
+          mimeType,
+          isBase64
+        })
+      })
+        .then(async (resp) => {
+          let parsed = null;
+          try { parsed = await resp.json(); } catch (e) {}
+          if (resp.ok && (!parsed || parsed.ok)) {
+            const folder = (parsed && parsed.folderName) || 'BACKUP_USP_PGRI_KLAMPIS';
+            showToast(`Tersimpan ke Google Drive (${folder}/${fileName}).`);
+            if (onDone) onDone(true, parsed);
+          } else {
+            showToast('Gagal mengirim file ke Google Drive via GAS.', true);
+            if (onDone) onDone(false, parsed);
+          }
+        })
+        .catch(() => {
+          showToast('Gagal menghubungi URL Web App GAS untuk simpan ke Drive.', true);
+          if (onDone) onDone(false, null);
+        });
+      return true;
+    }
+
+    function exportWorkbookAndSaveToDrive(wb, fileName) {
+      XLSX.writeFile(wb, fileName);
+      try {
+        const b64 = XLSX.write(wb, { bookType: 'xlsx', type: 'base64' });
+        saveFileToGoogleDrive(
+          fileName,
+          b64,
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          true
+        );
+      } catch (e) {}
     }
 
     function downloadLocalJsonFile(fileName, jsonStr) {
@@ -6560,22 +6673,15 @@ function saveCloudState(stateObj, workspaceMode) {
       downloadLocalJsonFile(fileName, jsonStr);
       saveLocalBackupSnapshot(fileName, 'Backup Manual JSON', db);
 
-      if (CloudStorageBridge.isGas()) {
-        google.script.run
-          .withSuccessHandler((res) => {
-            recordBackupCompleted(`Backup JSON + Google Drive (${res.folderName})`);
-            refreshDriveBackupHistory(false);
-            showToast(`Backup JSON diunduh & tersimpan di Google Drive (${res.fileName}).`);
-          })
-          .withFailureHandler(() => {
-            recordBackupCompleted('Backup JSON Lokal');
-            refreshDriveBackupHistory(false);
-            showToast('File backup JSON berhasil diunduh.');
-          })
-          .saveBackupToGoogleDrive(fileName, jsonStr);
-      } else {
+      const startedDrive = saveFileToGoogleDrive(fileName, jsonStr, 'application/json', false, (ok, res) => {
+        if (ok) {
+          recordBackupCompleted(`Backup JSON + Google Drive (${(res && res.folderName) || 'BACKUP_USP_PGRI_KLAMPIS'})`);
+        } else {
+          recordBackupCompleted('Backup JSON Lokal');
+        }
+      });
+      if (!startedDrive) {
         recordBackupCompleted('Backup JSON Lokal');
-        refreshDriveBackupHistory(false);
         showToast('File backup JSON berhasil diunduh.');
       }
     }
