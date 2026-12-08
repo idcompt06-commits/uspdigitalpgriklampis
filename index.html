@@ -60,7 +60,7 @@
       background-color: var(--bg);
       color: var(--text);
       -webkit-font-smoothing: antialiased;
-      overflow-x: hidden;
+      overflow-x: clip;
       -webkit-tap-highlight-color: transparent;
     }
 
@@ -291,7 +291,7 @@
     }
 
     /* ==========================================================================
-       4. MAIN WRAPPER & TOPBAR
+       4. MAIN WRAPPER & TOPBAR (TERKUNCI / FIXED DI ATAS SAAT SCROLL)
        ========================================================================== */
     .main-wrapper {
       margin-left: var(--sidebar-w);
@@ -305,6 +305,7 @@
     @media (min-width: 769px) {
       body.sidebar-mode-compact .sidebar { width: var(--sidebar-mini-w); }
       body.sidebar-mode-compact .main-wrapper { margin-left: var(--sidebar-mini-w); }
+      body.sidebar-mode-compact .topbar { left: var(--sidebar-mini-w); }
       body.sidebar-mode-compact .sidebar-brand { justify-content: center; padding: 16px 8px; }
       body.sidebar-mode-compact .brand-text,
       body.sidebar-mode-compact .nav-group-label,
@@ -316,20 +317,25 @@
 
       body.sidebar-mode-hidden .sidebar { transform: translateX(-100%); }
       body.sidebar-mode-hidden .main-wrapper { margin-left: 0; }
+      body.sidebar-mode-hidden .topbar { left: 0; }
     }
 
     .topbar {
-      position: sticky;
+      position: fixed;
       top: 0;
-      z-index: 25;
-      background: rgba(255, 255, 255, 0.97);
+      left: var(--sidebar-w);
+      right: 0;
+      z-index: 32;
+      background: rgba(255, 255, 255, 0.98);
       border-bottom: 1px solid var(--border);
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
       padding: 10px 18px;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
       flex-wrap: wrap;
+      transition: left 0.22s ease;
     }
 
     .topbar-left { display: flex; align-items: center; gap: 10px; }
@@ -451,7 +457,7 @@
     /* ==========================================================================
        5. CONTENT AREA, CARDS, BUTTONS, FORMS & TABLES
        ========================================================================== */
-    .content-area { padding: 22px; max-width: 1400px; width: 100%; margin: 0 auto; }
+    .content-area { padding: 112px 22px 24px; max-width: 1400px; width: 100%; margin: 0 auto; }
     .view-section { display: none; }
     .view-section.active { display: block; animation: fadeIn 0.2s ease; }
 
@@ -829,6 +835,7 @@
       }
       .sidebar-close-mobile { display: inline-flex; }
       .sidebar-mode-switcher { display: none; }
+      .topbar { left: 0 !important; padding: 10px 14px; }
       .main-wrapper { margin-left: 0 !important; padding-bottom: calc(74px + env(safe-area-inset-bottom, 0px)); }
 
       /* Cegah auto-zoom iOS/Android saat mengetik di input/select/textarea */
@@ -881,7 +888,7 @@
       }
       .view-section.active { animation: none !important; }
 
-      .topbar { padding: 10px 14px; }
+      .content-area { padding: 158px 14px 16px; }
       .content-area { padding: 14px; }
 
       /* Tabel dapat digeser mulus secara horizontal di layar HP & Tablet */
@@ -1165,6 +1172,24 @@
             <button type="button" class="btn btn-primary btn-sm admin-only" style="padding:3px 8px;font-size:11px" onclick="openRolloverYearModal()">+ Tahun Baru</button>
           </div>
 
+          <div class="year-selector-wrap" style="background:var(--primary-soft);border-color:var(--primary-border)">
+            <span style="color:var(--primary-dark)">Bulan Aktif:</span>
+            <select id="globalMonthSelect" onchange="onGlobalMonthChange()">
+              <option value="11">Nopember</option>
+              <option value="12">Desember</option>
+              <option value="01">Januari</option>
+              <option value="02">Februari</option>
+              <option value="03">Maret</option>
+              <option value="04">April</option>
+              <option value="05">Mei</option>
+              <option value="06">Juni</option>
+              <option value="07">Juli</option>
+              <option value="08">Agustus</option>
+              <option value="09">September</option>
+              <option value="10">Oktober</option>
+            </select>
+          </div>
+
           <button type="button" class="btn btn-danger btn-sm admin-only" onclick="resetTotalDatabase('EMPTY')">Reset Total Data</button>
           <button type="button" class="btn btn-sm" onclick="logoutApp()">Keluar</button>
         </div>
@@ -1389,7 +1414,7 @@
             <div class="toolbar-row">
               <div class="field-group" style="min-width:160px">
                 <label>Bulan Setoran</label>
-                <select id="simpananMonthSelect" class="form-control" onchange="renderSimpananView()">
+                <select id="simpananMonthSelect" class="form-control" onchange="onSimpananMonthChange()">
                   <option value="11" selected>Nopember</option><option value="12">Desember</option>
                   <option value="01">Januari</option><option value="02">Februari</option>
                   <option value="03">Maret</option><option value="04">April</option>
@@ -1660,7 +1685,7 @@
         </section>
 
         <!-- ==================================================================
-             VIEW 5: SISA PINJAMAN (CUT-OFF OKTOBER)
+             VIEW 5: SISA PINJAMAN (CUT-OFF OKTOBER & SALDO BERJALAN PER BULAN)
              ================================================================== -->
         <section id="view-sisaOktober" class="view-section">
           <div class="stats-grid" style="grid-template-columns:repeat(3,minmax(0,1fr))">
@@ -1670,9 +1695,9 @@
               <div class="stat-sub">Cut-off 31 Oktober</div>
             </div>
             <div class="stat-card">
-              <div class="stat-label">Total Sisa Pokok (Oktober)</div>
+              <div class="stat-label" id="oktSisaPokokStatLabel">Sisa Pokok Posisi Bulan Aktif</div>
               <div class="stat-num text-red" id="oktTotalSisaPokok">Rp 0</div>
-              <div class="stat-sub">Saldo kewajiban pokok</div>
+              <div class="stat-sub" id="oktSisaPokokStatSub">Saldo kewajiban pokok terbawa per bulan</div>
             </div>
             <div class="stat-card">
               <div class="stat-label">Tertutup Metode Pilihan</div>
@@ -1684,10 +1709,27 @@
           <div class="card">
             <div class="card-header">
               <div>
-                <h3>Daftar Sisa Pinjaman Per Bulan Oktober &amp; Metode Penyelesaian</h3>
-                <p>Daftar sisa pinjaman per 31 Oktober, sisa tenor, dan metode penyelesaian per peminjam</p>
+                <h3 id="sisaOktoberCardTitle">Daftar Sisa Pinjaman Per Bulan Oktober &amp; Saldo Terbawa Bulanan</h3>
+                <p id="sisaOktoberCardSub">Pembayaran di bulan berjalan otomatis mengurangi sisa pinjaman &amp; terbawa ke bulan-bulan berikutnya</p>
               </div>
-              <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+                <div class="year-selector-wrap" style="background:var(--primary-soft);border-color:var(--primary-border)">
+                  <span style="color:var(--primary-dark)">Posisi Bulan:</span>
+                  <select id="sisaOktoberMonthSelect" onchange="onSisaOktoberMonthChange()">
+                    <option value="11">Nopember</option>
+                    <option value="12">Desember</option>
+                    <option value="01">Januari</option>
+                    <option value="02">Februari</option>
+                    <option value="03">Maret</option>
+                    <option value="04">April</option>
+                    <option value="05">Mei</option>
+                    <option value="06">Juni</option>
+                    <option value="07">Juli</option>
+                    <option value="08">Agustus</option>
+                    <option value="09">September</option>
+                    <option value="10">Oktober</option>
+                  </select>
+                </div>
                 <button type="button" class="btn btn-sm admin-only" onclick="downloadTemplateSisaOktober()">Template Excel</button>
                 <label class="btn btn-accent btn-sm admin-only" style="margin:0;cursor:pointer">
                   Import Excel
@@ -1703,10 +1745,10 @@
                   <tr>
                     <th style="width:54px">No.</th>
                     <th>Nama Peminjam</th>
-                    <th class="num">Sisa Pinjaman Per Oktober</th>
+                    <th class="num">Sisa Awal Okt</th>
+                    <th class="num" id="thSisaBulanAktif">Sisa Posisi Bulan Aktif</th>
                     <th class="num">Sisa Tenor</th>
                     <th>Jenis Pinjaman</th>
-                    <th class="num">Pokok Awal</th>
                     <th class="num">Total Jasa 10%</th>
                     <th class="num">Jasa Dibayar</th>
                     <th>Metode Penyelesaian</th>
@@ -4382,11 +4424,161 @@ function doPost(e) {
     });
 
     let hasInitializedActiveBookYear = false;
+    let hasInitializedActiveBookMonth = false;
+
+    function detectActiveBookMonthFromDate(dateInput = new Date()) {
+      let m;
+      if (typeof dateInput === 'string' && dateInput.length >= 7) {
+        m = Number(dateInput.slice(5, 7));
+      } else {
+        const d = dateInput instanceof Date ? dateInput : new Date();
+        m = d.getMonth() + 1;
+      }
+      if (!m || m < 1 || m > 12) m = new Date().getMonth() + 1;
+      return String(m).padStart(2, '0');
+    }
+
+    function getBookMonthIndex(monthNo) {
+      const idx = MONTHS_ID.findIndex(x => x.no === String(monthNo).padStart(2, '0'));
+      return idx >= 0 ? idx : 0;
+    }
 
     function getActiveYear() {
       const rawVal = el('globalYearSelect')?.value;
       if (!rawVal) return detectActiveBookYearFromDate(new Date());
       return formatBookYearPeriod(rawVal);
+    }
+
+    function getActiveMonth() {
+      const rawVal = el('globalMonthSelect')?.value;
+      if (!rawVal) return detectActiveBookMonthFromDate(new Date());
+      return String(rawVal).padStart(2, '0');
+    }
+
+    function getActiveMonthLabel(year = getActiveYear(), month = getActiveMonth()) {
+      const seq = getBookYearMonthSequence(year);
+      const found = seq.find(x => x.no === month);
+      return found ? found.labelWithYear : (MONTHS_ID.find(x => x.no === month)?.nama || month);
+    }
+
+    function syncMonthSelectors(targetMonth = null) {
+      const activeMonth = targetMonth
+        ? String(targetMonth).padStart(2, '0')
+        : (!hasInitializedActiveBookMonth ? detectActiveBookMonthFromDate(new Date()) : getActiveMonth());
+      hasInitializedActiveBookMonth = true;
+
+      const year = getActiveYear();
+      const seq = getBookYearMonthSequence(year);
+      const optionsHtml = seq.map(m => `<option value="${m.no}" ${m.no === activeMonth ? 'selected' : ''}>${m.labelWithYear}</option>`).join('');
+
+      ['globalMonthSelect', 'simpananMonthSelect', 'sisaOktoberMonthSelect'].forEach(selId => {
+        if (el(selId)) {
+          el(selId).innerHTML = optionsHtml;
+          el(selId).value = activeMonth;
+        }
+      });
+    }
+
+    function onGlobalMonthChange() {
+      const m = getActiveMonth();
+      syncMonthSelectors(m);
+      selectedSimpananIds.clear();
+      renderSimpananView();
+      renderSisaOktoberView();
+      renderAsetUspView();
+      renderDashboard();
+      showToast(`Bulan aktif beralih ke ${getActiveMonthLabel(getActiveYear(), m)}`);
+    }
+
+    function onSimpananMonthChange() {
+      const m = el('simpananMonthSelect')?.value || getActiveMonth();
+      syncMonthSelectors(m);
+      selectedSimpananIds.clear();
+      renderSimpananView();
+      renderSisaOktoberView();
+      renderAsetUspView();
+    }
+
+    function onSisaOktoberMonthChange() {
+      const m = el('sisaOktoberMonthSelect')?.value || getActiveMonth();
+      syncMonthSelectors(m);
+      renderSimpananView();
+      renderSisaOktoberView();
+      renderAsetUspView();
+    }
+
+    function syncYearSelectors() {
+      const db = loadDB();
+      const detectedPeriod = detectActiveBookYearFromDate(new Date());
+      const rawYears = Array.isArray(db.years) && db.years.length ? db.years : ['2026-2027', '2027-2028'];
+      const yearsSet = new Set(rawYears.map(formatBookYearPeriod));
+      if (!hasInitializedActiveBookYear) {
+        yearsSet.add(detectedPeriod);
+      }
+      const years = Array.from(yearsSet).sort((a, b) => parseBookYearBounds(a).startYear - parseBookYearBounds(b).startYear);
+
+      let cur;
+      if (!hasInitializedActiveBookYear) {
+        cur = years.includes(detectedPeriod) ? detectedPeriod : years[0];
+        hasInitializedActiveBookYear = true;
+      } else {
+        const currentSelectVal = el('globalYearSelect')?.value ? formatBookYearPeriod(el('globalYearSelect').value) : '';
+        cur = years.includes(currentSelectVal) ? currentSelectVal : (years.includes(detectedPeriod) ? detectedPeriod : years[0]);
+      }
+
+      if (el('globalYearSelect')) {
+        el('globalYearSelect').innerHTML = years.map(y => `<option value="${y}" ${y === cur ? 'selected' : ''}>${y}</option>`).join('');
+      }
+      if (el('kasYearSelect')) {
+        const curKasVal = el('kasYearSelect').value ? formatBookYearPeriod(el('kasYearSelect').value) : cur;
+        const kasSelected = years.includes(curKasVal) ? curKasVal : cur;
+        el('kasYearSelect').innerHTML = years.map(y => `<option value="${y}" ${y === kasSelected ? 'selected' : ''}>${y}</option>`).join('');
+      }
+    }
+
+    function onGlobalYearChange() {
+      const y = getActiveYear();
+      if (el('kasYearSelect')) el('kasYearSelect').value = String(y);
+      syncMonthSelectors(getActiveMonth());
+      initAllViews();
+      showToast(`Tahun buku beralih ke ${y}`);
+    }
+
+    function syncTopbarOffset() {
+      const topbarEl = document.querySelector('.topbar');
+      const contentEl = document.querySelector('.content-area');
+      if (topbarEl && contentEl && el('app') && el('app').style.display !== 'none') {
+        const h = topbarEl.offsetHeight;
+        if (h > 40) contentEl.style.paddingTop = (h + 18) + 'px';
+      }
+    }
+
+    window.addEventListener('resize', syncTopbarOffset);
+
+    function initAllViews() {
+      renderWorkspaceModeUi();
+      updateMultiUserMetaUi();
+      syncYearSelectors();
+      syncMonthSelectors();
+      evaluateBackupReminder();
+      const todayIso = new Date().toISOString().slice(0, 10);
+      ['simpananDateInput', 'loanDateInput', 'installmentDateInput', 'kasDateInput'].forEach(id => {
+        if (el(id) && !el(id).value) el(id).value = todayIso;
+      });
+      updateLiveRupiahHint('loanAmountInput', 'loanAmountHint');
+      renderDashboard();
+      renderAnggotaTable();
+      renderSimpananView();
+      renderPinjamanView();
+      renderAsetUspView();
+      renderSisaOktoberView();
+      renderShuView();
+      loadBukuKas();
+      renderLaporanView();
+      renderAuditLogTable();
+      refreshDriveScheduleUi();
+      refreshDriveBackupHistory(false);
+      requestAnimationFrame(syncTopbarOffset);
     }
 
     function syncYearSelectors() {
@@ -5901,9 +6093,9 @@ function doPost(e) {
       const totalPinjamanBaruBerjalan = activeRegularLoans.reduce((sum, l) => sum + Number(l.sisaPokok || 0), 0);
 
       const activeSnapshotLoans = (db.sisaOktoberRecords || []).filter(r =>
-        isSameBookYear(r.tahun, period) && Number(r.sisaPinjamanOktober || 0) > 0
+        isSameBookYear(r.tahun, period) && Number(getSnapshotPositionAtMonth(r, period, getActiveMonth()).sisaPokok || 0) > 0
       );
-      const totalPinjamanOktBerjalan = activeSnapshotLoans.reduce((sum, r) => sum + Number(r.sisaPinjamanOktober || 0), 0);
+      const totalPinjamanOktBerjalan = activeSnapshotLoans.reduce((sum, r) => sum + Number(getSnapshotPositionAtMonth(r, period, getActiveMonth()).sisaPokok || 0), 0);
 
       const pinjamanGabunganRows = [
         ...activeRegularLoans.map(l => {
@@ -5917,14 +6109,17 @@ function doPost(e) {
             status: 'Berjalan'
           };
         }),
-        ...activeSnapshotLoans.map(r => ({
-          ref: r.noAkad || r.id,
-          nama: r.namaPeminjam || '-',
-          kategori: `Sisa Pinjaman Oktober (${r.jenisPinjaman || getSnapshotLoanTypeLabel(r.sisaTenor)})`,
-          pokokAwal: Number(r.pokokAwal || r.sisaPinjamanOktober || 0),
-          sisaDipinjam: Number(r.sisaPinjamanOktober || 0),
-          status: `Sisa Tenor ${Number(r.sisaTenor || 0)} bln`
-        }))
+        ...activeSnapshotLoans.map(r => {
+          const pos = getSnapshotPositionAtMonth(r, period, getActiveMonth());
+          return {
+            ref: r.noAkad || r.id,
+            nama: r.namaPeminjam || '-',
+            kategori: `Sisa Pinjaman Oktober (${r.jenisPinjaman || getSnapshotLoanTypeLabel(r.sisaTenor)})`,
+            pokokAwal: Number(r.pokokAwal || r.sisaPinjamanOktober || 0),
+            sisaDipinjam: pos.sisaPokok,
+            status: `Sisa Tenor ${pos.sisaTenor} bln (${getActiveMonthLabel(period, getActiveMonth())})`
+          };
+        })
       ];
 
       const totalSemuaDipinjamkan = totalPinjamanBaruBerjalan + totalPinjamanOktBerjalan;
@@ -6082,7 +6277,7 @@ function doPost(e) {
     }
 
     /* ==========================================================================
-       8. SISA PINJAMAN (CUT-OFF OKTOBER)
+       8. SISA PINJAMAN (CUT-OFF OKTOBER & SALDO TERBAWA PER BULAN AKTIF)
        ========================================================================== */
     const METODE_OKT_LABELS = {
       LANJUT_ANGSURAN: 'Lanjut Angsuran Tahun Berikutnya',
@@ -6101,6 +6296,63 @@ function doPost(e) {
       const totalJasa = getSnapshotServiceAmount(row);
       const jasaDibayar = Number((row && row.jasaDibayar) || 0);
       return Math.max(0, totalJasa - jasaDibayar);
+    }
+
+    /**
+     * Menghitung posisi saldo sisa pinjaman Oktober secara kumulatif s.d. bulan aktif.
+     * Pembayaran yang dicatat pada suatu bulan akan otomatis mengurangi saldo pada bulan
+     * tersebut dan seluruh bulan-bulan berikutnya dalam tahun buku.
+     */
+    function getSnapshotPositionAtMonth(row, bookYearPeriod = getActiveYear(), targetMonthNo = getActiveMonth()) {
+      const period = formatBookYearPeriod(bookYearPeriod);
+      const targetIdx = getBookMonthIndex(targetMonthNo);
+      const history = Array.isArray(row.riwayatPembayaran) ? row.riwayatPembayaran : [];
+
+      const totalPokokPaidInHistory = history.reduce((sum, h) => sum + Number(h.pokok || 0), 0);
+      const totalJasaPaidInHistory = history.reduce((sum, h) => sum + Number(h.jasa || 0), 0);
+
+      // Rekonstruksi saldo awal cut-off Oktober sebelum pembayaran di tahun buku berjalan
+      const initialPokokOkt = Number(row.sisaPinjamanOktober || 0) + totalPokokPaidInHistory;
+      const initialJasaPaid = Math.max(0, Number(row.jasaDibayar || 0) - totalJasaPaidInHistory);
+      const initialTenorOkt = Number(row.sisaTenor || 0) + history.length;
+
+      // Filter seluruh pembayaran yang terjadi pada atau sebelum bulan aktif (indeks bulan dalam tahun buku Nov..Okt)
+      const paymentsUpToTarget = history.filter(h => {
+        const payMonth = h.bulanBuku || (h.tanggalIso && h.tanggalIso.length >= 7 ? h.tanggalIso.slice(5, 7) : targetMonthNo);
+        return getBookMonthIndex(payMonth) <= targetIdx;
+      });
+
+      const pokokPaidUpToTarget = paymentsUpToTarget.reduce((sum, h) => sum + Number(h.pokok || 0), 0);
+      const jasaPaidUpToTarget = paymentsUpToTarget.reduce((sum, h) => sum + Number(h.jasa || 0), 0);
+      const hadFinalPayment = paymentsUpToTarget.some(h => h.jenis === 'Pelunasan');
+
+      const sisaPokok = hadFinalPayment ? 0 : Math.max(0, initialPokokOkt - pokokPaidUpToTarget);
+      const jasaDibayar = initialJasaPaid + jasaPaidUpToTarget;
+      const totalJasa = getSnapshotServiceAmount({ ...row, pokokAwal: row.pokokAwal || initialPokokOkt });
+      const sisaJasa = Math.max(0, totalJasa - jasaDibayar);
+      const sisaTenor = (sisaPokok <= 0 && sisaJasa <= 0) ? 0 : Math.max(0, initialTenorOkt - paymentsUpToTarget.length);
+      const terminTerbayar = Math.min(11, Math.max(0, Number(row.terminTerbayar || 0) - (history.length - paymentsUpToTarget.length)));
+
+      // Pembayaran khusus di bulan aktif saja (untuk info mutasi bulan tersebut)
+      const paymentsInTargetMonth = history.filter(h => {
+        const payMonth = h.bulanBuku || (h.tanggalIso && h.tanggalIso.length >= 7 ? h.tanggalIso.slice(5, 7) : targetMonthNo);
+        return payMonth === String(targetMonthNo).padStart(2, '0');
+      });
+      const paidPokokThisMonth = paymentsInTargetMonth.reduce((sum, h) => sum + Number(h.pokok || 0), 0);
+      const paidJasaThisMonth = paymentsInTargetMonth.reduce((sum, h) => sum + Number(h.jasa || 0), 0);
+
+      return {
+        initialPokokOkt,
+        sisaPokok,
+        jasaDibayar,
+        totalJasa,
+        sisaJasa,
+        sisaTenor,
+        terminTerbayar,
+        paidPokokThisMonth,
+        paidJasaThisMonth,
+        isLunas: sisaPokok <= 0 && sisaJasa <= 0
+      };
     }
 
     function getSnapshotNextInstallmentBreakdown(row) {
@@ -6141,39 +6393,51 @@ function doPost(e) {
     function renderSisaOktoberView() {
       const db = loadDB();
       const year = getActiveYear();
+      const activeMonth = getActiveMonth();
+      const activeMonthLabel = getActiveMonthLabel(year, activeMonth);
       const records = (db.sisaOktoberRecords || []).filter(r => isSameBookYear(r.tahun, year));
 
-      const totalSisa = records.reduce((a, b) => a + Number(b.sisaPinjamanOktober || 0), 0);
-      const totalCovered = records
-        .filter(r => ['POTONG_SIMPANAN', 'POTONG_SHU', 'PELUNASAN_TUNAI'].includes(r.metodePenyelesaian) || Number(r.sisaPinjamanOktober || 0) === 0)
-        .reduce((a, b) => a + Number(b.sisaPinjamanOktober || 0), 0);
+      const positions = records.map(r => ({
+        row: r,
+        pos: getSnapshotPositionAtMonth(r, year, activeMonth)
+      }));
+
+      const totalSisa = positions.reduce((a, b) => a + b.pos.sisaPokok, 0);
+      const totalCovered = positions
+        .filter(({ row, pos }) => ['POTONG_SIMPANAN', 'POTONG_SHU', 'PELUNASAN_TUNAI'].includes(row.metodePenyelesaian) || pos.sisaPokok === 0)
+        .reduce((a, b) => a + b.pos.sisaPokok, 0);
+
+      if (el('oktSisaPokokStatLabel')) el('oktSisaPokokStatLabel').textContent = `Sisa Pokok Posisi ${activeMonthLabel}`;
+      if (el('oktSisaPokokStatSub')) el('oktSisaPokokStatSub').textContent = `Saldo kewajiban terbawa hingga ${activeMonthLabel}`;
+      if (el('sisaOktoberCardTitle')) el('sisaOktoberCardTitle').textContent = `Daftar Sisa Pinjaman Oktober — Posisi Bulan ${activeMonthLabel}`;
+      if (el('thSisaBulanAktif')) el('thSisaBulanAktif').textContent = `Sisa Posisi ${activeMonthLabel}`;
 
       el('oktCountPeminjam').textContent = `${records.length} Peminjam`;
       el('oktTotalSisaPokok').textContent = rupiah(totalSisa);
       el('oktTotalCovered').textContent = rupiah(totalCovered);
 
-      el('sisaOktoberBody').innerHTML = records.length
-        ? records.map((r, idx) => {
-            const sisaPokok = Number(r.sisaPinjamanOktober || 0);
-            const pokokAwal = Number(r.pokokAwal || sisaPokok);
-            const totalJasa = getSnapshotServiceAmount(r);
-            const jasaDibayar = Number(r.jasaDibayar || 0);
-            const sisaJasa = getSnapshotRemainingServiceAmount(r);
-            const isLunas = sisaPokok <= 0 && sisaJasa <= 0;
-            const statusText = isLunas ? 'Lunas (100%)' : `${Number(r.terminTerbayar || 0)}/11 Termin`;
+      el('sisaOktoberBody').innerHTML = positions.length
+        ? positions.map(({ row: r, pos }, idx) => {
+            const statusText = pos.isLunas ? 'Lunas (100%)' : `${pos.terminTerbayar}/11 Termin`;
+            const paidThisMonthBadge = pos.paidPokokThisMonth > 0
+              ? `<div style="font-size:11px;color:var(--primary-dark);font-weight:700">Bayar bln ini: -${rupiah(pos.paidPokokThisMonth)}</div>`
+              : '';
             return `
               <tr>
                 <td data-label="No." class="tabular"><strong>${idx + 1}</strong></td>
                 <td data-label="Nama Peminjam">
                   <strong>${r.namaPeminjam || '-'}</strong>
-                  <div><span class="badge ${isLunas ? 'badge-success' : 'badge-warning'}">${statusText}</span></div>
+                  <div><span class="badge ${pos.isLunas ? 'badge-success' : 'badge-warning'}">${statusText}</span></div>
                 </td>
-                <td data-label="Sisa Pinjaman Per Oktober" class="num text-red"><strong>${rupiah(sisaPokok)}</strong></td>
-                <td data-label="Sisa Tenor" class="num"><strong>${Number(r.sisaTenor || 0)} bln</strong></td>
-                <td data-label="Jenis Pinjaman">${r.jenisPinjaman || getSnapshotLoanTypeLabel(r.sisaTenor)}</td>
-                <td data-label="Pokok Awal" class="num">${rupiah(pokokAwal)}</td>
-                <td data-label="Total Jasa 10%" class="num">${rupiah(totalJasa)}</td>
-                <td data-label="Jasa Dibayar" class="num text-green">${rupiah(jasaDibayar)}</td>
+                <td data-label="Sisa Awal Okt" class="num">${rupiah(pos.initialPokokOkt)}</td>
+                <td data-label="Sisa Posisi Bulan Aktif" class="num text-red">
+                  <strong>${rupiah(pos.sisaPokok)}</strong>
+                  ${paidThisMonthBadge}
+                </td>
+                <td data-label="Sisa Tenor" class="num"><strong>${pos.sisaTenor} bln</strong></td>
+                <td data-label="Jenis Pinjaman">${r.jenisPinjaman || getSnapshotLoanTypeLabel(pos.sisaTenor)}</td>
+                <td data-label="Total Jasa 10%" class="num">${rupiah(pos.totalJasa)}</td>
+                <td data-label="Jasa Dibayar" class="num text-green">${rupiah(pos.jasaDibayar)}</td>
                 <td data-label="Metode Penyelesaian">
                   <select class="form-control" style="padding:6px 8px;font-size:12px" ${isReadOnlyRole() ? 'disabled' : ''} onchange="updateMetodeOktober('${r.id}', this.value)">
                     ${Object.keys(METODE_OKT_LABELS).map(k => `<option value="${k}" ${r.metodePenyelesaian === k ? 'selected' : ''}>${METODE_OKT_LABELS[k]}</option>`).join('')}
@@ -6181,7 +6445,7 @@ function doPost(e) {
                 </td>
                 <td data-label="Aksi">
                   <div style="display:flex;gap:6px;flex-wrap:wrap">
-                    <button type="button" class="btn btn-primary btn-sm admin-only" ${isLunas ? 'disabled' : ''} onclick="openSnapshotPaymentModal('${r.id}')">Catat Bayar</button>
+                    <button type="button" class="btn btn-primary btn-sm admin-only" ${Number(r.sisaPinjamanOktober || 0) <= 0 && getSnapshotRemainingServiceAmount(r) <= 0 ? 'disabled' : ''} onclick="openSnapshotPaymentModal('${r.id}')">Catat Bayar</button>
                     <button type="button" class="btn btn-sm" onclick="openSnapshotHistoryModal('${r.id}')">Riwayat</button>
                   </div>
                 </td>
@@ -6189,6 +6453,15 @@ function doPost(e) {
             `;
           }).join('')
         : '<tr><td colspan="10" class="empty-cell">Belum ada data sisa pinjaman Oktober. Gunakan tombol Import Excel untuk mengunggah daftar peminjam.</td></tr>';
+    }
+
+    function getDefaultIsoDateForActiveBookMonth(year = getActiveYear(), month = getActiveMonth()) {
+      const seq = getBookYearMonthSequence(year);
+      const found = seq.find(x => x.no === month);
+      const now = new Date();
+      const curYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+      if (found && found.ym === curYm) return now.toISOString().slice(0, 10);
+      return found ? `${found.ym}-15` : now.toISOString().slice(0, 10);
     }
 
     function openSnapshotPaymentModal(recordId) {
@@ -6202,9 +6475,11 @@ function doPost(e) {
         return;
       }
 
-      const todayIso = new Date().toISOString().slice(0, 10);
+      const activeMonth = getActiveMonth();
+      const activeMonthLabel = getActiveMonthLabel(getActiveYear(), activeMonth);
+      const defaultDateIso = getDefaultIsoDateForActiveBookMonth(getActiveYear(), activeMonth);
       el('snapshotPaymentRecordId').value = row.id;
-      el('snapshotPaymentDate').value = todayIso;
+      el('snapshotPaymentDate').value = defaultDateIso;
       el('snapshotPaymentAmount').value = next.total;
       el('snapshotPaymentType').value = next.isFinal
         ? `Pelunasan Sisa Pokok & Jasa (Termin ${next.nextTermin}/11)`
@@ -6212,15 +6487,18 @@ function doPost(e) {
       const sisaSetelah = Math.max(0, Number(row.sisaPinjamanOktober || 0) - next.pokok);
       el('snapshotPaymentRemaining').value = rupiah(sisaSetelah);
       el('snapshotPaymentInfo').innerHTML =
-        `<strong>${row.namaPeminjam}</strong> &bull; Sisa Pokok: <strong>${rupiah(row.sisaPinjamanOktober)}</strong> &bull; Sisa Jasa 10%: <strong>${rupiah(getSnapshotRemainingServiceAmount(row))}</strong><br>` +
-        `Rincian Pembayaran: Pokok <strong>${rupiah(next.pokok)}</strong> + Jasa <strong>${rupiah(next.jasa)}</strong> = <strong>${rupiah(next.total)}</strong>`;
+        `<strong>${row.namaPeminjam}</strong> &bull; Bulan Pembukuan Aktif: <strong>${activeMonthLabel}</strong><br>` +
+        `Sisa Pokok Sebelumnya: <strong>${rupiah(row.sisaPinjamanOktober)}</strong> &bull; Sisa Jasa 10%: <strong>${rupiah(getSnapshotRemainingServiceAmount(row))}</strong><br>` +
+        `Rincian Pembayaran: Pokok <strong>${rupiah(next.pokok)}</strong> + Jasa <strong>${rupiah(next.jasa)}</strong> = <strong>${rupiah(next.total)}</strong> &rarr; Sisa Terbawa Bulan Berikutnya: <strong>${rupiah(sisaSetelah)}</strong>`;
       el('snapshotPaymentModal').classList.add('show');
     }
 
     function submitSnapshotPayment() {
       if (!guardWriteAction('menyimpan pembayaran sisa pinjaman Oktober')) return;
       const recordId = el('snapshotPaymentRecordId').value;
-      const dateIso = el('snapshotPaymentDate').value || new Date().toISOString().slice(0, 10);
+      const activeMonth = getActiveMonth();
+      const dateIso = el('snapshotPaymentDate').value || getDefaultIsoDateForActiveBookMonth(getActiveYear(), activeMonth);
+      const bulanBuku = (dateIso && dateIso.length >= 7) ? dateIso.slice(5, 7) : activeMonth;
       const db = loadDB();
       const row = (db.sisaOktoberRecords || []).find(r => r.id === recordId);
       if (!row) return;
@@ -6244,6 +6522,7 @@ function doPost(e) {
       row.riwayatPembayaran.push({
         id: payId,
         tanggalIso: dateIso,
+        bulanBuku,
         termin: next.nextTermin,
         jenis: next.isFinal ? 'Pelunasan' : 'Angsuran',
         pokok: next.pokok,
@@ -6414,24 +6693,29 @@ function doPost(e) {
       if (typeof XLSX === 'undefined') { showToast('Library Excel belum siap.', true); return; }
       const db = loadDB();
       const year = getActiveYear();
+      const activeMonth = getActiveMonth();
+      const activeMonthLabel = getActiveMonthLabel(year, activeMonth);
       const rows = (db.sisaOktoberRecords || [])
         .filter(r => isSameBookYear(r.tahun, year))
-        .map((r, idx) => ({
-          No: idx + 1,
-          Nama_Peminjam: r.namaPeminjam || '-',
-          Sisa_Pinjaman_Per_Oktober: Number(r.sisaPinjamanOktober || 0),
-          Sisa_Tenor: Number(r.sisaTenor || 0),
-          Jenis_Pinjaman: r.jenisPinjaman || getSnapshotLoanTypeLabel(r.sisaTenor),
-          Pokok_Awal: Number(r.pokokAwal || r.sisaPinjamanOktober || 0),
-          Total_Jasa_10_Persen: getSnapshotServiceAmount(r),
-          Jasa_Dibayar: Number(r.jasaDibayar || 0),
-          Status_Termin: `${Number(r.terminTerbayar || 0)}/11`,
-          Metode_Penyelesaian: METODE_OKT_LABELS[r.metodePenyelesaian] || r.metodePenyelesaian
-        }));
+        .map((r, idx) => {
+          const pos = getSnapshotPositionAtMonth(r, year, activeMonth);
+          return {
+            No: idx + 1,
+            Nama_Peminjam: r.namaPeminjam || '-',
+            Sisa_Awal_Oktober: pos.initialPokokOkt,
+            [`Sisa_Posisi_${activeMonthLabel.replace(/\s+/g, '_')}`]: pos.sisaPokok,
+            Sisa_Tenor: pos.sisaTenor,
+            Jenis_Pinjaman: r.jenisPinjaman || getSnapshotLoanTypeLabel(pos.sisaTenor),
+            Total_Jasa_10_Persen: pos.totalJasa,
+            Jasa_Dibayar: pos.jasaDibayar,
+            Status_Termin: `${pos.terminTerbayar}/11`,
+            Metode_Penyelesaian: METODE_OKT_LABELS[r.metodePenyelesaian] || r.metodePenyelesaian
+          };
+        });
       const ws = XLSX.utils.json_to_sheet(rows);
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, 'Sisa_Pinjaman_Oktober');
-      XLSX.writeFile(wb, `Sisa_Pinjaman_Oktober_USP_Klampis_${year}.xlsx`);
+      XLSX.writeFile(wb, `Sisa_Pinjaman_Oktober_${activeMonthLabel.replace(/\s+/g, '_')}_USP_Klampis_${year}.xlsx`);
     }
 
     /* ==========================================================================
