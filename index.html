@@ -419,6 +419,31 @@
     }
     .btn-danger-soft:hover { background: #fee2e2; }
 
+    /* Sortable Table Header Button */
+    .sort-th-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      border: none;
+      background: transparent;
+      color: inherit;
+      font-family: inherit;
+      font-size: inherit;
+      font-weight: 700;
+      cursor: pointer;
+      padding: 2px 4px;
+      border-radius: 6px;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+    .sort-th-btn:hover {
+      background: #e2e8f0;
+      color: var(--text-main);
+    }
+    .sort-th-btn.active {
+      color: var(--primary);
+      background: var(--primary-soft);
+    }
+
     /* Forms */
     .form-grid {
       display: grid;
@@ -780,10 +805,19 @@
             <div class="card-header">
               <div>
                 <h3>Daftar Anggota USP-PGRI Cab. Klampis</h3>
-                <p>Jumlah Simpanan Per Oktober tahun buku sebelumnya dapat diedit manual maupun diunggah lewat Template Excel</p>
+                <p>Gunakan tombol Sort untuk mengurutkan data anggota atau Edit untuk memperbaiki data anggota</p>
               </div>
-              <div style="display:flex;gap:8px;flex-wrap:wrap">
-                <input type="text" id="memberSearchInput" class="form-control" style="width:220px" placeholder="Cari nama / nomor / NIP..." oninput="renderMembersTable()" />
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+                <input type="text" id="memberSearchInput" class="form-control" style="width:200px" placeholder="Cari nama / nomor / NIP..." oninput="renderMembersTable()" />
+                <select id="memberSortFieldSelect" class="form-control" style="width:175px" onchange="changeMemberSortFromSelect()">
+                  <option value="no">Sort: No. Anggota</option>
+                  <option value="name">Sort: Nama Lengkap</option>
+                  <option value="unit">Sort: Unit Kerja</option>
+                  <option value="status">Sort: Status</option>
+                  <option value="initialSimpanan">Sort: Simpanan Per Okt</option>
+                  <option value="totalSimpanan">Sort: Total Simpanan</option>
+                </select>
+                <button type="button" class="btn btn-sm" id="memberSortDirBtn" onclick="toggleMemberSortDirection()" title="Balik Urutan Naik/Turun">&#8645; Sort: A-Z / Naik</button>
                 <button type="button" class="btn btn-sm" onclick="downloadMembersTemplate()">Template Excel</button>
                 <label class="btn btn-accent btn-sm" style="cursor:pointer">
                   Upload Excel
@@ -796,15 +830,15 @@
               <table>
                 <thead>
                   <tr>
-                    <th>No. Anggota</th>
-                    <th>NIP</th>
-                    <th>Nama Lengkap</th>
-                    <th>Unit Kerja</th>
+                    <th><button type="button" class="sort-th-btn" data-sort-col="no" onclick="sortMembersBy('no')">No. Anggota <span class="sort-ind">&#8597;</span></button></th>
+                    <th><button type="button" class="sort-th-btn" data-sort-col="nip" onclick="sortMembersBy('nip')">NIP <span class="sort-ind">&#8597;</span></button></th>
+                    <th><button type="button" class="sort-th-btn" data-sort-col="name" onclick="sortMembersBy('name')">Nama Lengkap <span class="sort-ind">&#8597;</span></button></th>
+                    <th><button type="button" class="sort-th-btn" data-sort-col="unit" onclick="sortMembersBy('unit')">Unit Kerja <span class="sort-ind">&#8597;</span></button></th>
                     <th>No. HP</th>
-                    <th>Tarif SW</th>
-                    <th>Status</th>
-                    <th>Simpanan Per Okt Thn Sebelumnya</th>
-                    <th>Total Simpanan</th>
+                    <th><button type="button" class="sort-th-btn" data-sort-col="tarifSw" onclick="sortMembersBy('tarifSw')">Tarif SW <span class="sort-ind">&#8597;</span></button></th>
+                    <th><button type="button" class="sort-th-btn" data-sort-col="status" onclick="sortMembersBy('status')">Status <span class="sort-ind">&#8597;</span></button></th>
+                    <th><button type="button" class="sort-th-btn" data-sort-col="initialSimpanan" onclick="sortMembersBy('initialSimpanan')">Simpanan Per Okt Thn Sebelumnya <span class="sort-ind">&#8597;</span></button></th>
+                    <th><button type="button" class="sort-th-btn" data-sort-col="totalSimpanan" onclick="sortMembersBy('totalSimpanan')">Total Simpanan <span class="sort-ind">&#8597;</span></button></th>
                     <th>Aksi</th>
                   </tr>
                 </thead>
@@ -1396,6 +1430,67 @@
     </div>
   </div>
 
+  <!-- MODAL EDIT DATA ANGGOTA -->
+  <div class="modal-backdrop" id="editMemberModal">
+    <div class="modal-box">
+      <div class="card-header">
+        <div>
+          <h3>Edit Data Anggota</h3>
+          <p>Perbarui identitas anggota, tarif SW, status, atau simpanan per Oktober tahun sebelumnya</p>
+        </div>
+        <button type="button" class="btn btn-sm" onclick="closeEditMemberModal()">&#10005;</button>
+      </div>
+      <form onsubmit="submitEditMemberModal(event)" style="display:flex;flex-direction:column;gap:12px">
+        <input type="hidden" id="editMemberId" />
+        <div class="form-grid">
+          <div class="field-group">
+            <label>No. Anggota</label>
+            <input type="text" id="editMemberNoInput" class="form-control" required />
+          </div>
+          <div class="field-group">
+            <label>NIP</label>
+            <input type="text" id="editMemberNipInput" class="form-control" />
+          </div>
+        </div>
+        <div class="field-group">
+          <label>Nama Lengkap</label>
+          <input type="text" id="editMemberNameInput" class="form-control" required />
+        </div>
+        <div class="form-grid">
+          <div class="field-group">
+            <label>Unit Kerja</label>
+            <input type="text" id="editMemberUnitInput" class="form-control" />
+          </div>
+          <div class="field-group">
+            <label>No. HP</label>
+            <input type="text" id="editMemberPhoneInput" class="form-control" />
+          </div>
+        </div>
+        <div class="form-grid">
+          <div class="field-group">
+            <label>Tarif SW (Rp)</label>
+            <input type="number" id="editMemberTarifSwInput" class="form-control" min="0" step="5000" required />
+          </div>
+          <div class="field-group">
+            <label>Status</label>
+            <select id="editMemberStatusInput" class="form-control">
+              <option value="Aktif">Aktif</option>
+              <option value="Non-Aktif">Non-Aktif</option>
+            </select>
+          </div>
+        </div>
+        <div class="field-group">
+          <label>Jumlah Simpanan Per Oktober Tahun Sebelumnya (Rp)</label>
+          <input type="number" id="editMemberInitSaveInput" class="form-control" min="0" step="1000" required />
+        </div>
+        <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:6px">
+          <button type="button" class="btn" onclick="closeEditMemberModal()">Batal</button>
+          <button type="submit" class="btn btn-primary">&#128190; Simpan Perubahan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- MODAL PEMBAYARAN SISA OKTOBER / ANGSURAN -->
   <div class="modal-backdrop" id="paymentModal">
     <div class="modal-box">
@@ -1533,6 +1628,64 @@
     </div>
   </div>
 
+  <!-- MODAL EDIT JURNAL BUKU KAS UMUM -->
+  <div class="modal-backdrop" id="editKasModal">
+    <div class="modal-box">
+      <div class="card-header">
+        <div>
+          <h3>Edit Jurnal Buku Kas Umum</h3>
+          <p id="editKasModalSub">Perbarui tanggal, jenis mutasi, kategori, nominal, atau uraian transaksi kas</p>
+        </div>
+        <button type="button" class="btn btn-sm" onclick="closeEditKasModal()">&#10005;</button>
+      </div>
+      <form onsubmit="submitEditKasModal(event)" style="display:flex;flex-direction:column;gap:12px">
+        <input type="hidden" id="editKasId" />
+        <input type="hidden" id="editKasAutoKey" />
+        <div class="form-grid">
+          <div class="field-group">
+            <label>Tanggal Transaksi</label>
+            <input type="date" id="editKasDateInput" class="form-control" required />
+          </div>
+          <div class="field-group">
+            <label>Jenis Mutasi</label>
+            <select id="editKasTypeInput" class="form-control">
+              <option value="MASUK">KAS MASUK (+)</option>
+              <option value="KELUAR">KAS KELUAR (-)</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-grid">
+          <div class="field-group">
+            <label>Kategori</label>
+            <select id="editKasCategoryInput" class="form-control">
+              <option value="SIMPANAN_WAJIB">Simpanan Wajib (SW)</option>
+              <option value="PENCAIRAN_PINJAMAN">Pencairan Pinjaman Baru</option>
+              <option value="ANGSURAN_POKOK">Angsuran Pokok Pinjaman</option>
+              <option value="JASA_PINJAMAN">Pendapatan Jasa Pinjaman</option>
+              <option value="SISA_OKT_POKOK">Bayar Pokok Sisa Pinjaman Okt</option>
+              <option value="SISA_OKT_JASA">Bayar Jasa Sisa Pinjaman Okt</option>
+              <option value="OPERASIONAL">Biaya Operasional / ATK / Rapat</option>
+              <option value="PENDAPATAN_LAIN">Pendapatan Lain / Administrasi</option>
+              <option value="SALDO_AWAL">Penyesuaian Saldo Awal</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label>Nominal (Rp)</label>
+            <input type="number" id="editKasAmountInput" class="form-control" min="0" required />
+          </div>
+        </div>
+        <div class="field-group">
+          <label>Uraian Keterangan</label>
+          <input type="text" id="editKasDescInput" class="form-control" required />
+        </div>
+        <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:6px">
+          <button type="button" class="btn" onclick="closeEditKasModal()">Batal</button>
+          <button type="submit" class="btn btn-primary">&#128190; Simpan Perubahan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- MODAL KONFIRMASI -->
   <div class="modal-backdrop" id="confirmModal">
     <div class="modal-box" style="max-width:420px">
@@ -1586,6 +1739,8 @@
     let currentBookYear = localStorage.getItem('usp_klampis_year') || '2026-2027';
     let activeMonthIndex = Number(localStorage.getItem('usp_klampis_active_month') || 0);
     let cachedDriveBackups = [];
+    let memberSortField = 'no';
+    let memberSortDir = 'asc';
 
     const el = (id) => document.getElementById(id);
 
@@ -1854,7 +2009,28 @@
     /* Sinkronisasi Otomatis SW, Pinjaman & Sisa Oktober ke Buku Kas Umum */
     function reconcileAutomaticKasEntries(db) {
       const manualEntries = (db.kasEntries || []).filter((k) => !k.autoKey);
+      const existingAutoMap = {};
+      (db.kasEntries || []).forEach((k) => {
+        if (k.autoKey) existingAutoMap[k.autoKey] = k;
+      });
       const autoEntries = [];
+
+      const pushAutoEntry = (entry) => {
+        const prev = existingAutoMap[entry.autoKey];
+        if (prev && prev.customEdited) {
+          autoEntries.push({
+            ...entry,
+            date: prev.date || entry.date,
+            type: prev.type || entry.type,
+            category: prev.category || entry.category,
+            desc: prev.desc || entry.desc,
+            amount: prev.amount !== undefined ? Number(prev.amount) : entry.amount,
+            customEdited: true
+          });
+        } else {
+          autoEntries.push(entry);
+        }
+      };
 
       // 1. Setoran Simpanan Wajib (SW)
       (db.members || []).forEach((m) => {
@@ -1863,7 +2039,7 @@
           const amt = Number(swMap[mIdxStr]) || 0;
           if (amt > 0) {
             const mIdx = Number(mIdxStr);
-            autoEntries.push({
+            pushAutoEntry({
               id: `AUTO-SW-${m.id}-${mIdx}`,
               autoKey: `SW-${m.id}-${mIdx}`,
               date: getBookMonthApproxDate(mIdx),
@@ -1881,7 +2057,7 @@
       (db.loans || []).forEach((ln) => {
         const pAmt = Number(ln.principal) || 0;
         if (pAmt > 0) {
-          autoEntries.push({
+          pushAutoEntry({
             id: `AUTO-LOAN-OUT-${ln.id}`,
             autoKey: `LOAN-OUT-${ln.id}`,
             date: ln.date || getBookMonthApproxDate(ln.startMonthIdx || 0),
@@ -1896,7 +2072,7 @@
           const pok = Number(pay.principal) || 0;
           const jas = Number(pay.interest) || 0;
           if (pok > 0) {
-            autoEntries.push({
+            pushAutoEntry({
               id: `AUTO-LOAN-POK-${ln.id}-${idx}`,
               autoKey: `LOAN-POK-${ln.id}-${idx}`,
               date: pay.date || getBookMonthApproxDate(pay.monthIdx || 0),
@@ -1908,7 +2084,7 @@
             });
           }
           if (jas > 0) {
-            autoEntries.push({
+            pushAutoEntry({
               id: `AUTO-LOAN-JAS-${ln.id}-${idx}`,
               autoKey: `LOAN-JAS-${ln.id}-${idx}`,
               date: pay.date || getBookMonthApproxDate(pay.monthIdx || 0),
@@ -1929,7 +2105,7 @@
           const pok = Number(pay.principal) || 0;
           const jas = Number(pay.interest) || 0;
           if (pok > 0) {
-            autoEntries.push({
+            pushAutoEntry({
               id: `AUTO-OKT-POK-${rec.id}-${idx}`,
               autoKey: `OKT-POK-${rec.id}-${idx}`,
               date: pay.date || getBookMonthApproxDate(pay.monthIdx || 0),
@@ -1941,7 +2117,7 @@
             });
           }
           if (jas > 0) {
-            autoEntries.push({
+            pushAutoEntry({
               id: `AUTO-OKT-JAS-${rec.id}-${idx}`,
               autoKey: `OKT-JAS-${rec.id}-${idx}`,
               date: pay.date || getBookMonthApproxDate(pay.monthIdx || 0),
@@ -2506,7 +2682,102 @@
       showToast(`Jumlah Simpanan Per Okt Tahun Sebelumnya untuk ${m.name} diperbarui.`);
     }
 
+    function openEditMemberModal(memberId) {
+      const db = loadDB();
+      const m = db.members.find((x) => x.id === memberId);
+      if (!m) return;
+
+      el('editMemberId').value = m.id;
+      el('editMemberNoInput').value = m.no || '';
+      el('editMemberNipInput').value = (m.nip && m.nip !== '-') ? m.nip : '';
+      el('editMemberNameInput').value = m.name || '';
+      el('editMemberUnitInput').value = (m.unit && m.unit !== '-') ? m.unit : '';
+      el('editMemberPhoneInput').value = (m.phone && m.phone !== '-') ? m.phone : '';
+      el('editMemberTarifSwInput').value = Number(m.tarifSw) || Number(db.swDefaultRate) || 50000;
+      el('editMemberStatusInput').value = m.status || 'Aktif';
+      el('editMemberInitSaveInput').value = Number(m.initialSimpanan) || 0;
+
+      el('editMemberModal').classList.add('open');
+    }
+
+    function closeEditMemberModal() {
+      el('editMemberModal').classList.remove('open');
+    }
+
+    function submitEditMemberModal(e) {
+      e.preventDefault();
+      const db = loadDB();
+      const memberId = el('editMemberId').value;
+      const m = db.members.find((x) => x.id === memberId);
+      if (!m) return;
+
+      m.no = el('editMemberNoInput').value.trim() || m.no;
+      m.nip = el('editMemberNipInput').value.trim() || '-';
+      m.name = el('editMemberNameInput').value.trim() || m.name;
+      m.unit = el('editMemberUnitInput').value.trim() || '-';
+      m.phone = el('editMemberPhoneInput').value.trim() || '-';
+      m.tarifSw = Math.max(0, Number(el('editMemberTarifSwInput').value) || 0);
+      m.status = el('editMemberStatusInput').value || 'Aktif';
+      m.initialSimpanan = Math.max(0, Number(el('editMemberInitSaveInput').value) || 0);
+
+      // Sinkronkan nama peminjam di pinjaman aktif jika namanya diubah
+      (db.loans || []).forEach((ln) => {
+        if (ln.memberId === m.id) ln.memberName = m.name;
+      });
+
+      saveDB(db);
+      closeEditMemberModal();
+      renderAllViews();
+      showToast(`Data anggota ${m.name} berhasil diperbarui.`);
+    }
+
+    function sortMembersBy(field) {
+      if (memberSortField === field) {
+        memberSortDir = memberSortDir === 'asc' ? 'desc' : 'asc';
+      } else {
+        memberSortField = field;
+        memberSortDir = 'asc';
+      }
+      updateMemberSortControlsUi();
+      renderMembersTable();
+    }
+
+    function changeMemberSortFromSelect() {
+      const sel = el('memberSortFieldSelect');
+      if (sel) memberSortField = sel.value || 'no';
+      updateMemberSortControlsUi();
+      renderMembersTable();
+    }
+
+    function toggleMemberSortDirection() {
+      memberSortDir = memberSortDir === 'asc' ? 'desc' : 'asc';
+      updateMemberSortControlsUi();
+      renderMembersTable();
+    }
+
+    function updateMemberSortControlsUi() {
+      const sel = el('memberSortFieldSelect');
+      if (sel && Array.from(sel.options).some((o) => o.value === memberSortField)) {
+        sel.value = memberSortField;
+      }
+      const dirBtn = el('memberSortDirBtn');
+      if (dirBtn) {
+        dirBtn.innerHTML = memberSortDir === 'asc'
+          ? '&#8593; Sort: Naik (A-Z / Kecil-Besar)'
+          : '&#8595; Sort: Turun (Z-A / Besar-Kecil)';
+      }
+      document.querySelectorAll('.sort-th-btn').forEach((btn) => {
+        const isCurrent = btn.dataset.sortCol === memberSortField;
+        btn.classList.toggle('active', isCurrent);
+        const ind = btn.querySelector('.sort-ind');
+        if (ind) {
+          ind.innerHTML = isCurrent ? (memberSortDir === 'asc' ? '&#9650;' : '&#9660;') : '&#8597;';
+        }
+      });
+    }
+
     function renderMembersTable(db = loadDB()) {
+      updateMemberSortControlsUi();
       const q = (el('memberSearchInput')?.value || '').toLowerCase();
       const filtered = db.members.filter((m) =>
         (m.name || '').toLowerCase().includes(q) ||
@@ -2514,8 +2785,30 @@
         (m.nip || '').toLowerCase().includes(q) ||
         (m.unit || '').toLowerCase().includes(q)
       );
-      el('membersTableBody').innerHTML = filtered.length
-        ? filtered.map((m) => {
+
+      const sorted = [...filtered].sort((a, b) => {
+        const swA = Object.values(a.swMonthly || {}).reduce((s, v) => s + (Number(v) || 0), 0);
+        const swB = Object.values(b.swMonthly || {}).reduce((s, v) => s + (Number(v) || 0), 0);
+        const totA = (Number(a.initialSimpanan) || 0) + swA;
+        const totB = (Number(b.initialSimpanan) || 0) + swB;
+
+        let cmp = 0;
+        if (memberSortField === 'initialSimpanan') {
+          cmp = (Number(a.initialSimpanan) || 0) - (Number(b.initialSimpanan) || 0);
+        } else if (memberSortField === 'totalSimpanan') {
+          cmp = totA - totB;
+        } else if (memberSortField === 'tarifSw') {
+          cmp = (Number(a.tarifSw) || 0) - (Number(b.tarifSw) || 0);
+        } else {
+          const valA = String(a[memberSortField] || '').toLowerCase();
+          const valB = String(b[memberSortField] || '').toLowerCase();
+          cmp = valA.localeCompare(valB, 'id', { numeric: true });
+        }
+        return memberSortDir === 'asc' ? cmp : -cmp;
+      });
+
+      el('membersTableBody').innerHTML = sorted.length
+        ? sorted.map((m) => {
             const initSimp = Number(m.initialSimpanan) || 0;
             const swSum = Object.values(m.swMonthly || {}).reduce((s, v) => s + (Number(v) || 0), 0);
             const tot = initSimp + swSum;
@@ -2535,7 +2828,12 @@
                   <input type="number" class="form-control" style="width:145px;padding:5px 8px;font-size:12px;font-weight:700;color:#0f766e" min="0" step="10000" value="${initSimp}" onchange="updateMemberInitialSimpanan('${m.id}', this.value)" title="Edit manual Jumlah Simpanan Per Oktober Tahun Buku Sebelumnya" />
                 </td>
                 <td class="tabular"><strong>${formatRp(tot)}</strong></td>
-                <td><button type="button" class="btn btn-danger-soft btn-sm" onclick="deleteMember('${m.id}')">Hapus</button></td>
+                <td>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap">
+                    <button type="button" class="btn btn-warning-soft btn-sm" onclick="openEditMemberModal('${m.id}')">Edit</button>
+                    <button type="button" class="btn btn-danger-soft btn-sm" onclick="deleteMember('${m.id}')">Hapus</button>
+                  </div>
+                </td>
               </tr>
             `;
           }).join('')
@@ -3179,6 +3477,49 @@
       });
     }
 
+    function openEditKasModal(id) {
+      const db = loadDB();
+      const k = (db.kasEntries || []).find((x) => x.id === id);
+      if (!k) return;
+
+      el('editKasId').value = k.id;
+      el('editKasAutoKey').value = k.autoKey || '';
+      el('editKasDateInput').value = k.date || todayISO();
+      el('editKasTypeInput').value = k.type || 'MASUK';
+      el('editKasCategoryInput').value = k.category || 'OPERASIONAL';
+      el('editKasAmountInput').value = Number(k.amount) || 0;
+      el('editKasDescInput').value = k.desc || '';
+      el('editKasModalSub').textContent = k.autoKey
+        ? 'Transaksi Otomatis — Perubahan akan dikunci agar tidak tertimpa sinkronisasi ulang'
+        : 'Perbarui tanggal, jenis mutasi, kategori, nominal, atau uraian transaksi manual';
+
+      el('editKasModal').classList.add('open');
+    }
+
+    function closeEditKasModal() {
+      el('editKasModal').classList.remove('open');
+    }
+
+    function submitEditKasModal(e) {
+      e.preventDefault();
+      const db = loadDB();
+      const id = el('editKasId').value;
+      const k = (db.kasEntries || []).find((x) => x.id === id);
+      if (!k) return;
+
+      k.date = el('editKasDateInput').value || k.date || todayISO();
+      k.type = el('editKasTypeInput').value || k.type;
+      k.category = el('editKasCategoryInput').value || k.category;
+      k.amount = Math.max(0, Number(el('editKasAmountInput').value) || 0);
+      k.desc = el('editKasDescInput').value.trim() || k.desc;
+      if (k.autoKey) k.customEdited = true;
+
+      saveDB(db);
+      closeEditKasModal();
+      renderAllViews();
+      showToast('Jurnal Buku Kas Umum berhasil diperbarui.');
+    }
+
     function renderBukuKasTable(db = loadDB(), totals) {
       if (el('kasDateInput') && !el('kasDateInput').value) el('kasDateInput').value = todayISO();
       let kasMasuk = 0;
@@ -3212,13 +3553,18 @@
         ? filtered.map((k) => `
             <tr>
               <td class="tabular">${k.date}</td>
-              <td><span class="badge ${k.autoKey ? 'badge-info' : 'badge-warning'}">${k.autoKey ? 'Otomatis' : 'Manual'}</span></td>
+              <td><span class="badge ${k.autoKey ? 'badge-info' : 'badge-warning'}">${k.autoKey ? (k.customEdited ? 'Otomatis (Diedit)' : 'Otomatis') : 'Manual'}</span></td>
               <td><span class="badge ${k.type === 'MASUK' ? 'badge-success' : 'badge-danger'}">${k.type}</span></td>
               <td>${k.desc}</td>
               <td class="tabular text-green">${k.type === 'MASUK' ? formatRp(k.amount) : '-'}</td>
               <td class="tabular text-red">${k.type === 'KELUAR' ? formatRp(k.amount) : '-'}</td>
               <td class="tabular"><strong>${formatRp(k.runningBalance)}</strong></td>
-              <td>${k.autoKey ? '<span style="font-size:11px;color:#94a3b8">Sinkron Otomatis</span>' : `<button type="button" class="btn btn-danger-soft btn-sm" onclick="deleteManualKas('${k.id}')">Hapus</button>`}</td>
+              <td>
+                <div style="display:flex;gap:6px;flex-wrap:wrap">
+                  <button type="button" class="btn btn-warning-soft btn-sm" onclick="openEditKasModal('${k.id}')">Edit</button>
+                  ${k.autoKey ? '' : `<button type="button" class="btn btn-danger-soft btn-sm" onclick="deleteManualKas('${k.id}')">Hapus</button>`}
+                </div>
+              </td>
             </tr>
           `).join('')
         : '<tr><td colspan="8" class="empty-cell">Belum ada jurnal transaksi kas.</td></tr>';
