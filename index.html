@@ -2037,22 +2037,57 @@
         const remPokok = Math.max(0, (Number(rec.sisaAwal) || 0) - paidPokok);
 
         if (remTenor <= 0 || remPokok <= 0) {
-          const lastPay = (rec.payments || [])[(rec.payments || []).length - 1];
+          const paymentsList = Array.isArray(rec.payments) ? [...rec.payments] : [];
+          // Jika peminjam langsung diinput/diimpor dengan Sisa Tenor = 0 tanpa riwayat cicilan sebelumnya,
+          // catat otomatis sebagai pelunasan penuh agar ikut masuk ke Buku Kas Umum & Total Terbayar.
+          if (paymentsList.length === 0 && ((Number(rec.sisaAwal) || 0) > 0 || (Number(rec.totalJasa) || 0) > 0)) {
+            paymentsList.push({
+              monthIdx: activeMonthIndex,
+              date: todayISO(),
+              principal: Number(rec.sisaAwal) || 0,
+              interest: Math.max(0, (Number(rec.totalJasa) || 0) - (Number(rec.jasaDibayarAwal) || 0)),
+              tenorReduce: Number(rec.sisaTenorAwal) || 1
+            });
+          }
+
+          const finalPaidPokok = paymentsList.reduce((s, p) => s + (Number(p.principal) || 0), 0);
+          const finalPaidJasa = (Number(rec.jasaDibayarAwal) || 0) + paymentsList.reduce((s, p) => s + (Number(p.interest) || 0), 0);
+          const lastPay = paymentsList[paymentsList.length - 1];
           const lunasMonth = lastPay ? getBookMonthLabelWithYear(lastPay.monthIdx) : getBookMonthLabelWithYear(activeMonthIndex);
+
           db.sisaOktoberLunas.push({
             id: rec.id,
             name: rec.name,
             sisaAwal: Number(rec.sisaAwal) || 0,
-            totalPokokTerbayar: paidPokok,
-            totalJasaTerbayar: (Number(rec.jasaDibayarAwal) || 0) + (rec.payments || []).reduce((s, p) => s + (Number(p.interest) || 0), 0),
+            sisaTenorAwal: Number(rec.sisaTenorAwal) || 0,
+            totalJasa: Number(rec.totalJasa) || 0,
+            jasaDibayarAwal: Number(rec.jasaDibayarAwal) || 0,
+            totalPokokTerbayar: finalPaidPokok,
+            totalJasaTerbayar: finalPaidJasa,
             lunasMonthLabel: lunasMonth,
-            payments: Array.isArray(rec.payments) ? [...rec.payments] : []
+            payments: paymentsList
           });
         } else {
           stillActive.push(rec);
         }
       });
       db.sisaOktoberRecords = stillActive;
+
+      // Pastikan data lunas lama yang belum memiliki entri payments juga tercatat otomatis ke Buku Kas
+      db.sisaOktoberLunas.forEach((l) => {
+        if ((!Array.isArray(l.payments) || l.payments.length === 0) && ((Number(l.sisaAwal) || 0) > 0 || (Number(l.totalPokokTerbayar) || 0) > 0)) {
+          const pokokAmt = (Number(l.totalPokokTerbayar) || 0) > 0 ? Number(l.totalPokokTerbayar) : (Number(l.sisaAwal) || 0);
+          const jasaAmt = Math.max(0, (Number(l.totalJasaTerbayar) || 0) - (Number(l.jasaDibayarAwal) || 0));
+          l.payments = [{
+            monthIdx: activeMonthIndex,
+            date: todayISO(),
+            principal: pokokAmt,
+            interest: jasaAmt,
+            tenorReduce: Number(l.sisaTenorAwal) || 1
+          }];
+          l.totalPokokTerbayar = pokokAmt;
+        }
+      });
     }
 
     function reconcileAutomaticKasEntries(db) {
