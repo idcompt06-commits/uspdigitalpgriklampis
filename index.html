@@ -2043,7 +2043,7 @@
             id: rec.id,
             name: rec.name,
             sisaAwal: Number(rec.sisaAwal) || 0,
-            totalPokokTerbayar: paidPokok || Number(rec.sisaAwal) || 0,
+            totalPokokTerbayar: paidPokok,
             totalJasaTerbayar: (Number(rec.jasaDibayarAwal) || 0) + (rec.payments || []).reduce((s, p) => s + (Number(p.interest) || 0), 0),
             lunasMonthLabel: lunasMonth,
             payments: Array.isArray(rec.payments) ? [...rec.payments] : []
@@ -2930,20 +2930,34 @@
       el('oktTotalSisaLabel').textContent = `Total Sisa Pokok (${monthLabel})`;
 
       let totalSisaActive = 0;
-      let totalPaidAll = 0;
+      let totalPaidPokokYear = 0;
+      let totalPaidJasaYear = 0;
+      const seenOktRecords = new Map();
+      [...db.sisaOktoberRecords, ...db.sisaOktoberLunas].forEach((r) => {
+        if (r && r.id) seenOktRecords.set(r.id, r);
+      });
+
       db.sisaOktoberRecords.forEach((rec) => {
         const bal = getSisaOktBalanceAtMonth(rec, activeMonthIndex);
         totalSisaActive += bal.sisa;
-        totalPaidAll += bal.paidUpToMonth;
       });
-      db.sisaOktoberLunas.forEach((l) => {
-        totalPaidAll += Number(l.totalPokokTerbayar) || 0;
+      seenOktRecords.forEach((rec) => {
+        (rec.payments || []).forEach((p) => {
+          totalPaidPokokYear += Number(p.principal) || 0;
+          totalPaidJasaYear += Number(p.interest) || 0;
+        });
       });
+
+      const totalPaidAll = totalPaidPokokYear + totalPaidJasaYear;
 
       el('oktActiveCount').textContent = `${db.sisaOktoberRecords.length} Peminjam`;
       el('oktLunasCountSub').textContent = `${db.sisaOktoberLunas.length} Peminjam sudah lunas`;
       el('oktTotalSisa').textContent = formatRp(totalSisaActive);
       el('oktTotalPaid').textContent = formatRp(totalPaidAll);
+      const oktPaidSub = el('oktTotalPaid')?.nextElementSibling;
+      if (oktPaidSub) {
+        oktPaidSub.textContent = `Pokok ${formatRp(totalPaidPokokYear)} + Jasa ${formatRp(totalPaidJasaYear)} (Sama dgn Buku Kas)`;
+      }
       el('lunasBadgeCount').textContent = `${db.sisaOktoberLunas.length} Lunas`;
 
       el('sisaOktActiveBody').innerHTML = db.sisaOktoberRecords.length
@@ -2985,17 +2999,21 @@
       if (el('oktSelectAllChk')) el('oktSelectAllChk').checked = false;
 
       el('sisaOktLunasBody').innerHTML = db.sisaOktoberLunas.length
-        ? db.sisaOktoberLunas.map((l, idx) => `
+        ? db.sisaOktoberLunas.map((l, idx) => {
+            const actualPokokPaid = (l.payments || []).reduce((s, p) => s + (Number(p.principal) || 0), 0);
+            const actualJasaPaid = (Number(l.jasaDibayarAwal) || 0) + (l.payments || []).reduce((s, p) => s + (Number(p.interest) || 0), 0);
+            return `
             <tr>
               <td>${idx + 1}</td>
               <td><strong>${l.name}</strong></td>
               <td class="tabular">${formatRp(l.sisaAwal)}</td>
-              <td class="tabular text-green"><strong>${formatRp(l.totalPokokTerbayar)}</strong></td>
-              <td class="tabular">${formatRp(l.totalJasaTerbayar)}</td>
+              <td class="tabular text-green"><strong>${formatRp(actualPokokPaid)}</strong></td>
+              <td class="tabular">${formatRp(actualJasaPaid)}</td>
               <td>${l.lunasMonthLabel || 'Lunas'}</td>
               <td><span class="badge badge-success">&#9989; LUNAS (Tenor 0)</span></td>
             </tr>
-          `).join('')
+          `;
+          }).join('')
         : '<tr><td colspan="7" class="empty-cell">Belum ada data peminjam lunas.</td></tr>';
     }
 
