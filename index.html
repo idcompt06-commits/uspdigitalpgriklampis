@@ -884,6 +884,7 @@
                 <tbody id="swTableBody"></tbody>
               </table>
             </div>
+            <div id="swPaginationBar" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid var(--border)"></div>
           </div>
         </section>
 
@@ -1808,19 +1809,12 @@
     let cachedDriveBackups = [];
     let memberSortField = 'no';
     let memberSortDir = 'asc';
+    let swCurrentPage = 1;
+    const SW_PAGE_SIZE = 20;
 
     const el = (id) => document.getElementById(id);
-
-    function formatRp(num) {
-      const n = Math.round(Number(num) || 0);
-      const sign = n < 0 ? '-' : '';
-      return sign + 'Rp ' + Math.abs(n).toLocaleString('id-ID');
-    }
-
-    function todayISO() {
-      const d = new Date();
-      return d.toISOString().slice(0, 10);
-    }
+    const formatRp = (n) => 'Rp ' + Math.round(Number(n) || 0).toLocaleString('id-ID');
+    const todayISO = () => new Date().toISOString().slice(0, 10);
 
     function showToast(msg, isError = false) {
       const box = el('toastBox');
@@ -1828,726 +1822,25 @@
       box.textContent = msg;
       box.className = 'toast-box show' + (isError ? ' error' : '');
       clearTimeout(window.__toastTimer);
-      window.__toastTimer = setTimeout(() => { box.className = 'toast-box'; }, 3800);
+      window.__toastTimer = setTimeout(() => box.classList.remove('show'), 3600);
     }
 
     function openConfirmDialog(title, msg, onConfirm) {
       el('confirmModalTitle').textContent = title;
       el('confirmModalMsg').textContent = msg;
-      el('confirmModal').classList.add('open');
-      el('confirmModalOkBtn').onclick = () => {
+      const btn = el('confirmModalOkBtn');
+      btn.onclick = () => {
         closeConfirmModal();
         if (typeof onConfirm === 'function') onConfirm();
       };
+      el('confirmModal').classList.add('open');
     }
+
     function closeConfirmModal() {
       el('confirmModal').classList.remove('open');
     }
 
-    function getActiveStorageKey() {
-      return `usp_pgri_klampis_db_${currentMode}_${currentBookYear}`;
-    }
-
-    function createDefaultDB() {
-      return {
-        bookYears: ['2025-2026', '2026-2027'],
-        swDefaultRate: 50000,
-        saldoAwalKas: 15000000,
-        members: [
-          { id: 'M-001', no: 'A-001', name: 'P. PUJI', unit: 'SDN Klampis 1', initialSimpanan: 2400000, swMonthly: { 0: 50000 } },
-          { id: 'M-002', no: 'A-002', name: 'B. YULI', unit: 'SDN Klampis 2', initialSimpanan: 1850000, swMonthly: { 0: 50000 } },
-          { id: 'M-003', no: 'A-003', name: 'B. FATMA', unit: 'SMPN 1 Klampis', initialSimpanan: 2100000, swMonthly: { 0: 50000 } },
-          { id: 'M-004', no: 'A-004', name: 'P. HENDRA', unit: 'SDN Trogan', initialSimpanan: 1500000, swMonthly: {} }
-        ],
-        loans: [
-          {
-            id: 'LN-101',
-            memberId: 'M-004',
-            memberName: 'P. HENDRA',
-            date: '2026-11-05',
-            startMonthIdx: 0,
-            principal: 5000000,
-            tenor: 10,
-            interestPct: 10,
-            payments: []
-          }
-        ],
-        sisaOktoberRecords: [
-          {
-            id: 'OKT-01',
-            name: 'P. PUJI (1)',
-            sisaAwal: 2250000,
-            sisaTenorAwal: 0,
-            jenis: 'Jangka Pendek',
-            totalJasa: 2250000,
-            jasaDibayarAwal: 0,
-            metode: 'Lanjut Angsuran Tahun Berikutnya',
-            payments: []
-          },
-          {
-            id: 'OKT-02',
-            name: 'B. YULI',
-            sisaAwal: 600000,
-            sisaTenorAwal: 2,
-            jenis: 'Jangka Pendek',
-            totalJasa: 600000,
-            jasaDibayarAwal: 0,
-            metode: 'Lanjut Angsuran Tahun Berikutnya',
-            payments: []
-          },
-          {
-            id: 'OKT-03',
-            name: 'B. FATMA (1)',
-            sisaAwal: 300000,
-            sisaTenorAwal: 2,
-            jenis: 'Jangka Pendek',
-            totalJasa: 300000,
-            jasaDibayarAwal: 0,
-            metode: 'Lanjut Angsuran Tahun Berikutnya',
-            payments: []
-          }
-        ],
-        sisaOktoberLunas: [],
-        kasEntries: [],
-        securityConfig: {
-          gasWebAppUrl: DEFAULT_GAS_WEB_APP_URL,
-          driveFolderUrl: DEFAULT_DRIVE_FOLDER_URL,
-          driveSchedule: {
-            frequency: 'OFF',
-            hour: 22,
-            folderId: DEFAULT_DRIVE_FOLDER_ID,
-            active: false,
-            lastRun: 'Belum pernah dijalankan'
-          }
-        },
-        auditLogs: []
-      };
-    }
-
-    function loadDB() {
-      const raw = localStorage.getItem(getActiveStorageKey());
-      let db;
-      if (!raw) {
-        db = createDefaultDB();
-      } else {
-        try {
-          db = JSON.parse(raw);
-        } catch (e) {
-          db = createDefaultDB();
-        }
-      }
-      if (!Array.isArray(db.members)) db.members = [];
-      if (!Array.isArray(db.loans)) db.loans = [];
-      if (!Array.isArray(db.sisaOktoberRecords)) db.sisaOktoberRecords = [];
-      if (!Array.isArray(db.sisaOktoberLunas)) db.sisaOktoberLunas = [];
-      if (!Array.isArray(db.kasEntries)) db.kasEntries = [];
-      if (!db.securityConfig) db.securityConfig = {};
-      if (!db.securityConfig.gasWebAppUrl) db.securityConfig.gasWebAppUrl = DEFAULT_GAS_WEB_APP_URL;
-      if (!db.securityConfig.driveFolderUrl) db.securityConfig.driveFolderUrl = DEFAULT_DRIVE_FOLDER_URL;
-      if (!db.securityConfig.driveSchedule) {
-        db.securityConfig.driveSchedule = {
-          frequency: 'OFF',
-          hour: 22,
-          folderId: DEFAULT_DRIVE_FOLDER_ID,
-          active: false,
-          lastRun: 'Belum pernah dijalankan'
-        };
-      } else if (!db.securityConfig.driveSchedule.folderId) {
-        db.securityConfig.driveSchedule.folderId = DEFAULT_DRIVE_FOLDER_ID;
-      }
-      normalizeSisaOktoberMigration(db);
-      reconcileAutomaticKasEntries(db);
-      return db;
-    }
-
-    function saveDB(db) {
-      normalizeSisaOktoberMigration(db);
-      reconcileAutomaticKasEntries(db);
-      localStorage.setItem(getActiveStorageKey(), JSON.stringify(db));
-      pushToFirebaseRealtime(db);
-    }
-
-    /* Firebase Realtime Database REST Sync */
-    function getFirebaseDbPathUrl() {
-      const base = (firebaseConfig.databaseURL || '').replace(/\/+$/, '');
-      if (!base) return '';
-      return `${base}/usp_pgri_klampis/${currentMode}/${currentBookYear}.json`;
-    }
-
-    function pushToFirebaseRealtime(dbObj) {
-      const url = getFirebaseDbPathUrl();
-      if (!url) return;
-      const payload = {
-        ...dbObj,
-        updatedAt: new Date().toISOString(),
-        mode: currentMode,
-        bookYear: currentBookYear
-      };
-      fetch(url, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      })
-        .then((r) => {
-          if (!r.ok) throw new Error('HTTP ' + r.status);
-          if (el('cloudSyncChip')) {
-            el('cloudSyncChip').className = 'chip chip-green';
-            el('cloudSyncChip').innerHTML = '&#9729;&#65039; Firebase RTDB Tersinkron';
-          }
-        })
-        .catch(() => {
-          if (el('cloudSyncChip')) {
-            el('cloudSyncChip').className = 'chip chip-amber';
-            el('cloudSyncChip').innerHTML = '&#9729;&#65039; Lokal Aktif (RTDB Offline)';
-          }
-        });
-    }
-
-    function syncFirebaseNow(showFeedback = false) {
-      const url = getFirebaseDbPathUrl();
-      if (!url) {
-        if (showFeedback) showToast('Konfigurasi Firebase RTDB belum tersedia.', true);
-        return;
-      }
-      fetch(url)
-        .then((r) => r.json())
-        .then((remoteData) => {
-          if (remoteData && Array.isArray(remoteData.members)) {
-            const localDb = loadDB();
-            const merged = {
-              ...localDb,
-              ...remoteData,
-              securityConfig: {
-                ...(localDb.securityConfig || {}),
-                ...(remoteData.securityConfig || {}),
-                gasWebAppUrl: (remoteData.securityConfig && remoteData.securityConfig.gasWebAppUrl) || DEFAULT_GAS_WEB_APP_URL
-              }
-            };
-            normalizeSisaOktoberMigration(merged);
-            reconcileAutomaticKasEntries(merged);
-            localStorage.setItem(getActiveStorageKey(), JSON.stringify(merged));
-            syncTopbarControls();
-            renderAllViews();
-            if (el('cloudSyncChip')) {
-              el('cloudSyncChip').className = 'chip chip-green';
-              el('cloudSyncChip').innerHTML = '&#9729;&#65039; Firebase RTDB Tersinkron';
-            }
-            if (showFeedback) showToast('Data berhasil disinkronkan dengan Firebase Realtime Database.');
-          } else {
-            pushToFirebaseRealtime(loadDB());
-            if (showFeedback) showToast('Data lokal dikirim ke Firebase Realtime Database.');
-          }
-        })
-        .catch(() => {
-          if (showFeedback) showToast('Tidak dapat menghubungi Firebase RTDB saat ini.', true);
-        });
-    }
-
-    /* Otomatis pindahkan peminjam dengan sisa tenor = 0 ke Data Peminjam Lunas */
-    function normalizeSisaOktoberMigration(db) {
-      const stillActive = [];
-      (db.sisaOktoberRecords || []).forEach((rec) => {
-        const paidTenor = (rec.payments || []).reduce((s, p) => s + (Number(p.tenorReduce) || 0), 0);
-        const remTenor = Math.max(0, (Number(rec.sisaTenorAwal) || 0) - paidTenor);
-        const paidPrincipal = (rec.payments || []).reduce((s, p) => s + (Number(p.principal) || 0), 0);
-        const paidInterest = (Number(rec.jasaDibayarAwal) || 0) + (rec.payments || []).reduce((s, p) => s + (Number(p.interest) || 0), 0);
-
-        if (remTenor <= 0) {
-          const already = (db.sisaOktoberLunas || []).some((x) => x.id === rec.id);
-          if (!already) {
-            const lastPay = (rec.payments || [])[rec.payments.length - 1];
-            db.sisaOktoberLunas.push({
-              id: rec.id,
-              name: rec.name,
-              sisaAwal: Number(rec.sisaAwal) || 0,
-              totalPokokTerbayar: paidPrincipal > 0 ? paidPrincipal : (Number(rec.sisaAwal) || 0),
-              totalJasaTerbayar: paidInterest,
-              lunasMonthLabel: lastPay ? `${BOOK_MONTHS[lastPay.monthIdx] || 'Okt'} (${lastPay.date})` : 'Cut-Off Oktober (Tenor 0)',
-              payments: rec.payments || []
-            });
-          }
-        } else {
-          stillActive.push(rec);
-        }
-      });
-      db.sisaOktoberRecords = stillActive;
-    }
-
-    /* Sinkronisasi Otomatis SW, Pinjaman & Sisa Oktober ke Buku Kas Umum */
-    function reconcileAutomaticKasEntries(db) {
-      const manualEntries = (db.kasEntries || []).filter((k) => !k.autoKey);
-      const existingAutoMap = {};
-      (db.kasEntries || []).forEach((k) => {
-        if (k.autoKey) existingAutoMap[k.autoKey] = k;
-      });
-      const autoEntries = [];
-
-      const pushAutoEntry = (entry) => {
-        const prev = existingAutoMap[entry.autoKey];
-        if (prev && prev.customEdited) {
-          autoEntries.push({
-            ...entry,
-            date: prev.date || entry.date,
-            type: prev.type || entry.type,
-            category: prev.category || entry.category,
-            desc: prev.desc || entry.desc,
-            amount: prev.amount !== undefined ? Number(prev.amount) : entry.amount,
-            customEdited: true
-          });
-        } else {
-          autoEntries.push(entry);
-        }
-      };
-
-      // 1. Setoran Simpanan Wajib (SW)
-      (db.members || []).forEach((m) => {
-        const swMap = m.swMonthly || {};
-        Object.keys(swMap).forEach((mIdxStr) => {
-          const amt = Number(swMap[mIdxStr]) || 0;
-          if (amt > 0) {
-            const mIdx = Number(mIdxStr);
-            pushAutoEntry({
-              id: `AUTO-SW-${m.id}-${mIdx}`,
-              autoKey: `SW-${m.id}-${mIdx}`,
-              date: getBookMonthApproxDate(mIdx),
-              monthIdx: mIdx,
-              type: 'MASUK',
-              category: 'SIMPANAN_WAJIB',
-              desc: `Setoran Simpanan Wajib (${BOOK_MONTHS[mIdx]}) — ${m.name} (${m.no})`,
-              amount: amt
-            });
-          }
-        });
-      });
-
-      // 2. Pinjaman Baru & Angsurannya
-      (db.loans || []).forEach((ln) => {
-        const pAmt = Number(ln.principal) || 0;
-        if (pAmt > 0) {
-          pushAutoEntry({
-            id: `AUTO-LOAN-OUT-${ln.id}`,
-            autoKey: `LOAN-OUT-${ln.id}`,
-            date: ln.date || getBookMonthApproxDate(ln.startMonthIdx || 0),
-            monthIdx: Number(ln.startMonthIdx) || 0,
-            type: 'KELUAR',
-            category: 'PENCAIRAN_PINJAMAN',
-            desc: `Pencairan Pinjaman Baru — ${ln.memberName} (Tenor ${ln.tenor} bln)`,
-            amount: pAmt
-          });
-        }
-        (ln.payments || []).forEach((pay, idx) => {
-          const pok = Number(pay.principal) || 0;
-          const jas = Number(pay.interest) || 0;
-          if (pok > 0) {
-            pushAutoEntry({
-              id: `AUTO-LOAN-POK-${ln.id}-${idx}`,
-              autoKey: `LOAN-POK-${ln.id}-${idx}`,
-              date: pay.date || getBookMonthApproxDate(pay.monthIdx || 0),
-              monthIdx: Number(pay.monthIdx || 0),
-              type: 'MASUK',
-              category: 'ANGSURAN_POKOK',
-              desc: `Angsuran Pokok Pinjaman (${BOOK_MONTHS[pay.monthIdx || 0]}) — ${ln.memberName}`,
-              amount: pok
-            });
-          }
-          if (jas > 0) {
-            pushAutoEntry({
-              id: `AUTO-LOAN-JAS-${ln.id}-${idx}`,
-              autoKey: `LOAN-JAS-${ln.id}-${idx}`,
-              date: pay.date || getBookMonthApproxDate(pay.monthIdx || 0),
-              monthIdx: Number(pay.monthIdx || 0),
-              type: 'MASUK',
-              category: 'JASA_PINJAMAN',
-              desc: `Pendapatan Jasa Pinjaman (${BOOK_MONTHS[pay.monthIdx || 0]}) — ${ln.memberName}`,
-              amount: jas
-            });
-          }
-        });
-      });
-
-      // 3. Pembayaran Sisa Pinjaman Oktober (Aktif maupun yang sudah Lunas)
-      const allOkt = [...(db.sisaOktoberRecords || []), ...(db.sisaOktoberLunas || [])];
-      allOkt.forEach((rec) => {
-        (rec.payments || []).forEach((pay, idx) => {
-          const pok = Number(pay.principal) || 0;
-          const jas = Number(pay.interest) || 0;
-          if (pok > 0) {
-            pushAutoEntry({
-              id: `AUTO-OKT-POK-${rec.id}-${idx}`,
-              autoKey: `OKT-POK-${rec.id}-${idx}`,
-              date: pay.date || getBookMonthApproxDate(pay.monthIdx || 0),
-              monthIdx: Number(pay.monthIdx || 0),
-              type: 'MASUK',
-              category: 'SISA_OKT_POKOK',
-              desc: `Bayar Pokok Sisa Pinjaman Okt (${BOOK_MONTHS[pay.monthIdx || 0]}) — ${rec.name}`,
-              amount: pok
-            });
-          }
-          if (jas > 0) {
-            pushAutoEntry({
-              id: `AUTO-OKT-JAS-${rec.id}-${idx}`,
-              autoKey: `OKT-JAS-${rec.id}-${idx}`,
-              date: pay.date || getBookMonthApproxDate(pay.monthIdx || 0),
-              monthIdx: Number(pay.monthIdx || 0),
-              type: 'MASUK',
-              category: 'SISA_OKT_JASA',
-              desc: `Bayar Jasa Sisa Pinjaman Okt (${BOOK_MONTHS[pay.monthIdx || 0]}) — ${rec.name}`,
-              amount: jas
-            });
-          }
-        });
-      });
-
-      db.kasEntries = [...manualEntries, ...autoEntries].sort((a, b) => (a.date || '').localeCompare(b.date || ''));
-    }
-
-    function getBookMonthApproxDate(monthIdx) {
-      const startYear = Number((currentBookYear || '2026-2027').split('-')[0]) || 2026;
-      const year = monthIdx <= 1 ? startYear : startYear + 1;
-      const calMonth = monthIdx === 0 ? 11 : monthIdx === 1 ? 12 : monthIdx - 1;
-      return `${year}-${String(calMonth).padStart(2, '0')}-15`;
-    }
-
-    function getBookMonthLabelWithYear(monthIdx) {
-      const startYear = Number((currentBookYear || '2026-2027').split('-')[0]) || 2026;
-      const yr = monthIdx <= 1 ? startYear : startYear + 1;
-      return `${BOOK_MONTHS[monthIdx]} (${yr})`;
-    }
-
-    /* Perhitungan Sisa Pinjaman Per Bulan Aktif */
-    function getSisaOktBalanceAtMonth(rec, monthIdx) {
-      const paidUpToMonth = (rec.payments || [])
-        .filter((p) => Number(p.monthIdx) <= monthIdx)
-        .reduce((s, p) => s + (Number(p.principal) || 0), 0);
-      const paidThisMonth = (rec.payments || [])
-        .filter((p) => Number(p.monthIdx) === monthIdx)
-        .reduce((s, p) => s + (Number(p.principal) || 0), 0);
-      const sisa = Math.max(0, (Number(rec.sisaAwal) || 0) - paidUpToMonth);
-      return { sisa, paidUpToMonth, paidThisMonth };
-    }
-
-    function getLoanBalanceAtMonth(ln, monthIdx) {
-      const startIdx = Number(ln.startMonthIdx) || 0;
-      if (monthIdx < startIdx) return { sisa: 0, paidUpToMonth: 0, active: false };
-      const paidUpToMonth = (ln.payments || [])
-        .filter((p) => Number(p.monthIdx) <= monthIdx)
-        .reduce((s, p) => s + (Number(p.principal) || 0), 0);
-      const sisa = Math.max(0, (Number(ln.principal) || 0) - paidUpToMonth);
-      return { sisa, paidUpToMonth, active: true };
-    }
-
-    /* Cloud & Google Drive Bridge */
-    const CloudStorageBridge = {
-      isGas() {
-        return typeof google !== 'undefined' && google.script && google.script.run;
-      }
-    };
-
-    function getLocalBackupSnapshots() {
-      try {
-        return JSON.parse(localStorage.getItem('usp_klampis_local_snapshots') || '[]');
-      } catch (e) {
-        return [];
-      }
-    }
-
-    function saveLocalBackupSnapshot(fileName, sourceLabel, dbObj) {
-      const snaps = getLocalBackupSnapshots();
-      const now = new Date();
-      const createdAt = now.toLocaleDateString('id-ID') + ' ' + now.toTimeString().slice(0, 5) + ' WIB';
-      const jsonStr = JSON.stringify(dbObj);
-      snaps.unshift({
-        name: fileName,
-        createdAt,
-        source: sourceLabel,
-        sizeKb: Math.max(1, Math.round(jsonStr.length / 1024)) + ' KB',
-        summary: `${(dbObj.members || []).length} Anggota • ${(dbObj.loans || []).length} Pinjaman`,
-        payload: dbObj
-      });
-      localStorage.setItem('usp_klampis_local_snapshots', JSON.stringify(snaps.slice(0, 20)));
-    }
-
-    function saveFileToGoogleDrive(fileName, contentString, mimeType, isBase64, callback) {
-      const db = loadDB();
-      const gasUrl = ((db.securityConfig && db.securityConfig.gasWebAppUrl) || DEFAULT_GAS_WEB_APP_URL).trim();
-      const folderId = ((db.securityConfig && db.securityConfig.driveSchedule && db.securityConfig.driveSchedule.folderId) || DEFAULT_DRIVE_FOLDER_ID).trim();
-
-      if (CloudStorageBridge.isGas()) {
-        google.script.run
-          .withSuccessHandler((res) => { if (callback) callback(Boolean(res && res.ok), res); })
-          .withFailureHandler(() => { if (callback) callback(false, null); })
-          .saveBackupToGoogleDrive(fileName, contentString, mimeType, isBase64, folderId);
-        return true;
-      }
-
-      if (gasUrl) {
-        fetch(gasUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({
-            action: 'saveFile',
-            fileName,
-            content: contentString,
-            mimeType,
-            isBase64,
-            folderId,
-            folderUrl: DEFAULT_DRIVE_FOLDER_URL
-          })
-        })
-          .then((r) => r.text())
-          .then((txt) => {
-            let parsed = null;
-            try { parsed = JSON.parse(txt); } catch (e) { parsed = { ok: true, folderName: 'BACKUP_USP_PGRI_KLAMPIS' }; }
-            showToast(`Backup dikirim ke Google Drive (Folder ID: ${folderId}): ${fileName}`);
-            if (callback) callback(true, parsed);
-          })
-          .catch(() => {
-            if (callback) callback(false, null);
-          });
-        return true;
-      }
-      return false;
-    }
-
-    function downloadLocalJsonFile(fileName, jsonStr) {
-      const blob = new Blob([jsonStr], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = fileName;
-      a.click();
-      URL.revokeObjectURL(url);
-    }
-
-    function refreshDriveScheduleUi() {
-      const db = loadDB();
-      const sched = (db.securityConfig && db.securityConfig.driveSchedule) || {};
-      const freq = sched.frequency || 'OFF';
-      const hour = Number(sched.hour) || 22;
-      const folderId = sched.folderId || DEFAULT_DRIVE_FOLDER_ID;
-      const lastRun = sched.lastRun || 'Belum pernah dijalankan';
-
-      if (el('driveBackupFreqSelect')) el('driveBackupFreqSelect').value = freq;
-      if (el('driveBackupHourSelect')) el('driveBackupHourSelect').value = String(hour);
-      if (el('driveTargetFolderIdInput')) el('driveTargetFolderIdInput').value = folderId;
-      if (el('driveAutoBackupLastRun')) el('driveAutoBackupLastRun').value = lastRun;
-      if (el('gdriveStatFolderId')) el('gdriveStatFolderId').textContent = `ID: ${folderId}`;
-      if (el('gdriveStatLastRun')) el('gdriveStatLastRun').textContent = lastRun;
-
-      const isActive = freq !== 'OFF' && Boolean(sched.active);
-      if (el('gdriveStatStatus')) {
-        el('gdriveStatStatus').textContent = isActive
-          ? (freq === 'DAILY' ? `Aktif • Harian (${String(hour).padStart(2, '0')}:00 WIB)` : `Aktif • Mingguan (${String(hour).padStart(2, '0')}:00 WIB)`)
-          : 'Nonaktif / Manual';
-      }
-      if (el('autoDriveScheduleBadge')) {
-        el('autoDriveScheduleBadge').className = 'badge ' + (isActive ? 'badge-success' : 'badge-warning');
-        el('autoDriveScheduleBadge').textContent = isActive
-          ? `Status Trigger: Aktif (${freq === 'DAILY' ? 'Harian' : 'Mingguan'} • ${String(hour).padStart(2, '0')}:00 WIB)`
-          : 'Status Trigger: Nonaktif / Belum Dipasang';
-      }
-    }
-
-    function saveDriveAutoBackupSchedule() {
-      const db = loadDB();
-      const frequency = el('driveBackupFreqSelect')?.value || 'OFF';
-      const hour = Number(el('driveBackupHourSelect')?.value) || 22;
-      const folderId = (el('driveTargetFolderIdInput')?.value || DEFAULT_DRIVE_FOLDER_ID).trim();
-
-      db.securityConfig.driveSchedule = {
-        ...(db.securityConfig.driveSchedule || {}),
-        frequency,
-        hour,
-        folderId,
-        active: frequency !== 'OFF'
-      };
-      saveDB(db);
-      refreshDriveScheduleUi();
-
-      if (CloudStorageBridge.isGas() && typeof google.script.run.configureAutoBackupTrigger === 'function') {
-        google.script.run
-          .withSuccessHandler((res) => {
-            showToast((res && res.message) || 'Jadwal Auto-Backup Google Drive disimpan.');
-          })
-          .withFailureHandler(() => {
-            showToast('Jadwal disimpan secara lokal. Periksa izin trigger GAS.', true);
-          })
-          .configureAutoBackupTrigger(frequency, hour, folderId);
-      } else {
-        showToast(`Jadwal Auto-Backup (${frequency}) untuk Folder ID ${folderId} berhasil disimpan.`);
-      }
-    }
-
-    function triggerTestAutoBackupDrive() {
-      const db = loadDB();
-      const folderId = (el('driveTargetFolderIdInput')?.value || db.securityConfig?.driveSchedule?.folderId || DEFAULT_DRIVE_FOLDER_ID).trim();
-      const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-      const fileName = `AutoBackup_USP_Klampis_${currentBookYear}_${stamp}.json`;
-      const jsonStr = JSON.stringify(db, null, 2);
-      const nowStr = new Date().toLocaleDateString('id-ID') + ' ' + new Date().toTimeString().slice(0, 5) + ' WIB';
-
-      db.securityConfig.driveSchedule = {
-        ...(db.securityConfig.driveSchedule || {}),
-        folderId,
-        lastRun: nowStr
-      };
-      saveDB(db);
-      saveLocalBackupSnapshot(fileName, `AutoBackup -> GDrive (${folderId})`, db);
-      refreshDriveScheduleUi();
-
-      const sent = saveFileToGoogleDrive(fileName, jsonStr, 'application/json', false, (ok, res) => {
-        if (ok) {
-          saveLocalBackupSnapshot(fileName, `Google Drive (${(res && res.folderName) || folderId})`, db);
-          refreshDriveBackupHistory(false);
-          showToast(`Auto-Backup ${fileName} tersimpan ke Google Drive!`);
-        } else {
-          refreshDriveBackupHistory(false);
-          showToast(`Snapshot ${fileName} tersimpan di riwayat lokal (cek koneksi GAS untuk upload langsung ke Drive).`);
-        }
-      });
-
-      if (!sent) {
-        refreshDriveBackupHistory(false);
-        showToast(`Snapshot ${fileName} dibuat.`);
-      }
-    }
-
-    function refreshDriveBackupHistory(showMsg = false) {
-      const db = loadDB();
-      const folderId = (el('driveTargetFolderIdInput')?.value || db.securityConfig?.driveSchedule?.folderId || DEFAULT_DRIVE_FOLDER_ID).trim();
-
-      const applyList = (list) => {
-        cachedDriveBackups = list || [];
-        if (el('gdriveStatCount')) el('gdriveStatCount').textContent = `${cachedDriveBackups.length} File`;
-        if (el('driveBackupListSub')) {
-          el('driveBackupListSub').textContent = `Daftar titik pemulihan pada folder Google Drive ID: ${folderId}`;
-        }
-        if (!el('driveBackupHistoryBody')) return;
-        el('driveBackupHistoryBody').innerHTML = cachedDriveBackups.length
-          ? cachedDriveBackups.map((item, i) => `
-              <tr>
-                <td><strong>${item.name}</strong></td>
-                <td class="tabular">${item.createdAt || '-'}</td>
-                <td><span class="badge badge-info">${item.source || 'Lokal / Drive'}</span> <span style="font-size:11px;color:#64748b">${item.sizeKb || ''}</span></td>
-                <td>${item.summary || '-'}</td>
-                <td style="display:flex;gap:6px;flex-wrap:wrap">
-                  ${item.url ? `<a href="${item.url}" target="_blank" rel="noopener" class="btn btn-sm">Buka</a>` : ''}
-                  <button type="button" class="btn btn-primary btn-sm" onclick="restoreDriveBackupItem(${i})">Restore</button>
-                </td>
-              </tr>
-            `).join('')
-          : '<tr><td colspan="5" class="empty-cell">Belum ada riwayat file backup. Klik "Backup ke GDrive Sekarang" untuk membuat titik backup pertama.</td></tr>';
-      };
-
-      const localSnaps = getLocalBackupSnapshots();
-
-      if (CloudStorageBridge.isGas() && typeof google.script.run.listDriveBackups === 'function') {
-        google.script.run
-          .withSuccessHandler((files) => {
-            const mapped = (files || []).map((f) => ({
-              name: f.name,
-              createdAt: f.createdAt,
-              source: 'Google Drive',
-              sizeKb: f.sizeKb || '',
-              summary: `File ID: ${f.id || '-'}`,
-              url: f.url || DEFAULT_DRIVE_FOLDER_URL,
-              driveFileId: f.id
-            }));
-            const combined = [...mapped, ...localSnaps];
-            applyList(combined);
-            if (showMsg) showToast(`Riwayat Google Drive diperbarui (${combined.length} file).`);
-          })
-          .withFailureHandler(() => {
-            applyList(localSnaps);
-            if (showMsg) showToast('Menampilkan riwayat backup tersimpan di perangkat ini.');
-          })
-          .listDriveBackups(folderId);
-        return;
-      }
-
-      applyList(localSnaps);
-      if (showMsg) showToast(`Riwayat backup diperbarui (${localSnaps.length} file).`);
-    }
-
-    function restoreDriveBackupItem(index) {
-      const item = cachedDriveBackups[index];
-      if (!item) return;
-      openConfirmDialog('Restore Database', `Pulihkan data dari file backup "${item.name}"? Data aktif saat ini akan ditimpa.`, () => {
-        if (item.payload && Array.isArray(item.payload.members)) {
-          saveDB(item.payload);
-          syncTopbarControls();
-          renderAllViews();
-          showToast(`Database berhasil dipulihkan dari ${item.name}.`);
-          return;
-        }
-        if (item.driveFileId && CloudStorageBridge.isGas() && typeof google.script.run.readDriveBackupContent === 'function') {
-          google.script.run
-            .withSuccessHandler((jsonText) => {
-              try {
-                const parsed = JSON.parse(jsonText);
-                saveDB(parsed);
-                syncTopbarControls();
-                renderAllViews();
-                showToast(`Database berhasil di-restore dari Google Drive (${item.name}).`);
-              } catch (e) {
-                showToast('Format file backup di Google Drive tidak valid.', true);
-              }
-            })
-            .withFailureHandler(() => showToast('Gagal membaca file dari Google Drive.', true))
-            .readDriveBackupContent(item.driveFileId);
-        } else {
-          showToast('File ini tidak memiliki salinan payload lokal untuk di-restore langsung.', true);
-        }
-      });
-    }
-
-    function restoreFromJsonFile(e) {
-      const file = e.target.files && e.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = (ev) => {
-        try {
-          const parsed = JSON.parse(ev.target.result);
-          if (!parsed || !Array.isArray(parsed.members)) {
-            showToast('File JSON tidak sesuai struktur database USP-PGRI.', true);
-            return;
-          }
-          openConfirmDialog('Restore File JSON', `Terapkan data dari "${file.name}" ke Tahun Buku ${currentBookYear}?`, () => {
-            saveDB(parsed);
-            syncTopbarControls();
-            renderAllViews();
-            showToast(`Berhasil me-restore data dari ${file.name}.`);
-          });
-        } catch (err) {
-          showToast('Gagal memproses file JSON.', true);
-        }
-      };
-      reader.readAsText(file);
-      e.target.value = '';
-    }
-
-    /* Navigation & Sidebar */
-    function switchView(viewName) {
-      document.querySelectorAll('.view-section').forEach((sec) => sec.classList.remove('active'));
-      const target = el(`view-${viewName}`);
-      if (target) target.classList.add('active');
-
-      document.querySelectorAll('.nav-btn').forEach((btn) => {
-        btn.classList.toggle('active', btn.dataset.view === viewName);
-      });
-
-      const meta = VIEW_META[viewName] || VIEW_META.dashboard;
-      el('topbarTitle').textContent = meta.title;
-      el('topbarSub').textContent = meta.sub;
-      toggleMobileSidebar(false);
-      renderAllViews();
-
-      if (viewName === 'autoBackupGdrive') {
-        refreshDriveScheduleUi();
-        refreshDriveBackupHistory(false);
-      }
-    }
-
+    /* Sidebar & Navigation */
     function setSidebarMode(mode) {
       document.body.classList.remove('sidebar-compact', 'sidebar-hidden');
       if (mode === 'compact') document.body.classList.add('sidebar-compact');
@@ -2555,6 +1848,14 @@
       document.querySelectorAll('.layout-pill').forEach((p) => {
         p.classList.toggle('active', p.dataset.layout === mode);
       });
+    }
+
+    function toggleMobileSidebar(force) {
+      if (typeof force === 'boolean') {
+        document.body.classList.toggle('mobile-menu-open', force);
+      } else {
+        document.body.classList.toggle('mobile-menu-open');
+      }
     }
 
     function toggleResponsiveSidebar() {
@@ -2566,41 +1867,97 @@
       }
     }
 
-    function toggleMobileSidebar(forceState) {
-      const next = typeof forceState === 'boolean' ? forceState : !document.body.classList.contains('mobile-menu-open');
-      document.body.classList.toggle('mobile-menu-open', next);
+    function switchView(viewId) {
+      document.querySelectorAll('.view-section').forEach((sec) => sec.classList.remove('active'));
+      const target = el('view-' + viewId);
+      if (target) target.classList.add('active');
+
+      document.querySelectorAll('.nav-btn').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.view === viewId);
+      });
+
+      const meta = VIEW_META[viewId] || VIEW_META.dashboard;
+      if (el('topbarTitle')) el('topbarTitle').textContent = meta.title;
+      if (el('topbarSub')) el('topbarSub').textContent = meta.sub;
+      toggleMobileSidebar(false);
+
+      if (viewId === 'autoBackupGdrive') {
+        refreshDriveScheduleUi();
+        refreshDriveBackupHistory(false);
+      }
     }
 
-    /* Topbar Controls: Mode, Tahun Buku, Bulan Aktif */
-    function toggleAppMode() {
-      currentMode = currentMode === 'golive' ? 'sandbox' : 'golive';
-      localStorage.setItem('usp_klampis_mode', currentMode);
-      syncTopbarControls();
-      renderAllViews();
-      showToast(currentMode === 'golive' ? 'Beralih ke Mode GO-LIVE (Produksi).' : 'Beralih ke Mode Ujicoba (Sandbox).');
+    /* Book Year & Active Month Helpers */
+    function getBookMonthLabelWithYear(monthIdx) {
+      const startYr = Number(String(currentBookYear).split('-')[0]) || 2026;
+      const yr = monthIdx <= 1 ? startYr : startYr + 1;
+      return `${BOOK_MONTHS[monthIdx] || 'Nopember'} (${yr})`;
     }
 
-    function changeTahunBuku(yearVal) {
-      currentBookYear = yearVal;
-      localStorage.setItem('usp_klampis_year', currentBookYear);
+    function getBookYearsList() {
+      const saved = JSON.parse(localStorage.getItem('usp_klampis_years_list') || 'null');
+      const base = Array.isArray(saved) && saved.length ? saved : ['2025-2026', '2026-2027', '2027-2028'];
+      if (!base.includes(currentBookYear)) base.push(currentBookYear);
+      return base;
+    }
+
+    function saveBookYearsList(list) {
+      localStorage.setItem('usp_klampis_years_list', JSON.stringify(list));
+    }
+
+    function syncTopbarControls() {
+      const years = getBookYearsList();
+      if (el('tahunBukuSelect')) {
+        el('tahunBukuSelect').innerHTML = years
+          .map((y) => `<option value="${y}" ${y === currentBookYear ? 'selected' : ''}>${y}</option>`)
+          .join('');
+      }
+
+      const monthOptions = BOOK_MONTHS.map(
+        (_, idx) => `<option value="${idx}" ${idx === activeMonthIndex ? 'selected' : ''}>${getBookMonthLabelWithYear(idx)}</option>`
+      ).join('');
+
+      ['activeMonthSelect', 'swMonthSelect', 'asetMonthSelect', 'oktMonthSelect', 'loanMonthSelect', 'editLoanMonthSelect', 'payMonthSelect', 'bulkPayMonthSelect'].forEach((id) => {
+        if (el(id)) el(id).innerHTML = monthOptions;
+      });
+
+      const isGoLive = currentMode === 'golive';
+      if (el('modeStatusChip')) {
+        el('modeStatusChip').className = 'chip ' + (isGoLive ? 'chip-green' : 'chip-amber');
+        el('modeStatusChip').innerHTML = isGoLive ? '&#9989; Mode: GO-LIVE (Produksi)' : '&#129514; Mode: UJICOBA (Sandbox)';
+      }
+      if (el('globalModeBanner')) {
+        el('globalModeBanner').classList.toggle('sandbox', !isGoLive);
+        el('modeBannerTitle').textContent = isGoLive
+          ? 'MODE GO-LIVE (DATA PRODUKSI RESMI) AKTIF'
+          : 'MODE UJICOBA (SANDBOX SIMULASI) AKTIF';
+        el('modeBannerDesc').textContent = isGoLive
+          ? 'Seluruh transaksi Simpanan Wajib, Pinjaman, Sisa Oktober & Pembayaran otomatis tercatat di Buku Kas Umum.'
+          : 'Anda sedang berada di mode simulasi terpisah dari data produksi resmi.';
+        el('modeBannerBtn').textContent = isGoLive ? 'Beralih ke Mode Ujicoba' : 'Kembali ke Mode GO-LIVE';
+      }
+    }
+
+    function changeTahunBuku(yr) {
+      currentBookYear = yr;
+      swCurrentPage = 1;
+      localStorage.setItem('usp_klampis_year', yr);
       syncTopbarControls();
       renderAllViews();
-      showToast(`Tahun Buku aktif: ${currentBookYear}`);
+      syncFirebaseNow(false);
+      showToast(`Tahun Buku aktif diubah ke ${yr}.`);
     }
 
     function createNewBookYear() {
-      const parts = currentBookYear.split('-').map(Number);
-      const nextYear = `${parts[0] + 1}-${parts[1] + 1}`;
-      openConfirmDialog('Buat Tahun Buku Baru', `Buat Tahun Buku ${nextYear} dan jadikan aktif?`, () => {
-        const db = loadDB();
-        if (!db.bookYears.includes(nextYear)) db.bookYears.push(nextYear);
-        saveDB(db);
-        currentBookYear = nextYear;
-        localStorage.setItem('usp_klampis_year', currentBookYear);
-        syncTopbarControls();
-        renderAllViews();
-        showToast(`Tahun Buku ${nextYear} berhasil dibuat.`);
-      });
+      const years = getBookYearsList();
+      const last = years[years.length - 1] || '2026-2027';
+      const endYr = Number(last.split('-')[1]) || 2027;
+      const nextYr = `${endYr}-${endYr + 1}`;
+      if (!years.includes(nextYr)) {
+        years.push(nextYr);
+        saveBookYearsList(years);
+      }
+      changeTahunBuku(nextYr);
     }
 
     function setActiveMonthIndex(idx) {
@@ -2610,61 +1967,274 @@
       renderAllViews();
     }
 
-    function syncTopbarControls() {
-      const db = loadDB();
-      const years = Array.from(new Set([...(db.bookYears || []), currentBookYear]));
-      const yrSel = el('tahunBukuSelect');
-      if (yrSel) {
-        yrSel.innerHTML = years.map((y) => `<option value="${y}" ${y === currentBookYear ? 'selected' : ''}>${y}</option>`).join('');
-      }
-
-      const monthHtml = BOOK_MONTHS.map((m, i) => `<option value="${i}" ${i === activeMonthIndex ? 'selected' : ''}>${getBookMonthLabelWithYear(i)}</option>`).join('');
-      ['activeMonthSelect', 'swMonthSelect', 'asetMonthSelect', 'oktMonthSelect', 'loanMonthSelect', 'editLoanMonthSelect', 'payMonthSelect', 'bulkPayMonthSelect'].forEach((id) => {
-        const s = el(id);
-        if (s) s.innerHTML = monthHtml;
-      });
-
-      const isGoLive = currentMode === 'golive';
-      const chip = el('modeStatusChip');
-      const banner = el('globalModeBanner');
-      if (chip) {
-        chip.className = 'chip ' + (isGoLive ? 'chip-green' : 'chip-amber');
-        chip.innerHTML = isGoLive ? '&#9989; Mode: GO-LIVE (Produksi)' : '&#129514; Mode: UJICOBA (Sandbox)';
-      }
-      if (banner) {
-        banner.className = 'mode-banner' + (isGoLive ? '' : ' sandbox');
-        el('modeBannerTitle').textContent = isGoLive ? 'MODE GO-LIVE (DATA PRODUKSI RESMI) AKTIF' : 'MODE UJICOBA (SANDBOX) AKTIF';
-        el('modeBannerBtn').textContent = isGoLive ? 'Kembali ke Mode Ujicoba' : 'Aktifkan Mode Go-Live';
-      }
-
-      if (el('gasWebAppUrlInput') && db.securityConfig) {
-        el('gasWebAppUrlInput').value = db.securityConfig.gasWebAppUrl || DEFAULT_GAS_WEB_APP_URL;
-      }
+    function toggleAppMode() {
+      currentMode = currentMode === 'golive' ? 'sandbox' : 'golive';
+      swCurrentPage = 1;
+      localStorage.setItem('usp_klampis_mode', currentMode);
+      syncTopbarControls();
+      renderAllViews();
+      showToast(`Berhasil beralih ke mode ${currentMode.toUpperCase()}.`);
     }
 
-    /* Render All Modules */
-    function renderAllViews() {
-      const db = loadDB();
-      const activeMonthLabel = getBookMonthLabelWithYear(activeMonthIndex);
+    /* Database & Storage */
+    function getActiveStorageKey() {
+      return `usp_pgri_klampis_db_${currentMode}_${currentBookYear}`;
+    }
 
+    function createDefaultDB() {
+      return {
+        bookYear: currentBookYear,
+        swDefaultRate: 50000,
+        saldoAwalKas: 0,
+        members: [],
+        loans: [],
+        sisaOktoberRecords: [],
+        sisaOktoberLunas: [],
+        kasEntries: [],
+        securityConfig: {
+          gasWebAppUrl: DEFAULT_GAS_WEB_APP_URL,
+          driveSchedule: {
+            frequency: 'DAILY',
+            hour: '22',
+            folderId: DEFAULT_DRIVE_FOLDER_ID,
+            lastRun: 'Belum pernah dijalankan'
+          }
+        }
+      };
+    }
+
+    function loadDB() {
+      let db;
+      try {
+        const raw = localStorage.getItem(getActiveStorageKey());
+        db = raw ? JSON.parse(raw) : createDefaultDB();
+      } catch (e) {
+        db = createDefaultDB();
+      }
+      if (!Array.isArray(db.members)) db.members = [];
+      if (!Array.isArray(db.loans)) db.loans = [];
+      if (!Array.isArray(db.sisaOktoberRecords)) db.sisaOktoberRecords = [];
+      if (!Array.isArray(db.sisaOktoberLunas)) db.sisaOktoberLunas = [];
+      if (!Array.isArray(db.kasEntries)) db.kasEntries = [];
+      if (!db.securityConfig) db.securityConfig = createDefaultDB().securityConfig;
+      if (!db.securityConfig.gasWebAppUrl) db.securityConfig.gasWebAppUrl = DEFAULT_GAS_WEB_APP_URL;
+      if (!db.securityConfig.driveSchedule) db.securityConfig.driveSchedule = createDefaultDB().securityConfig.driveSchedule;
+      if (!db.securityConfig.driveSchedule.folderId) db.securityConfig.driveSchedule.folderId = DEFAULT_DRIVE_FOLDER_ID;
+      return db;
+    }
+
+    function migrateCompletedSisaOktober(db) {
+      const stillActive = [];
+      db.sisaOktoberRecords.forEach((rec) => {
+        const paidTenor = (rec.payments || []).reduce((s, p) => s + (Number(p.tenorReduce) || 0), 0);
+        const remTenor = Math.max(0, (Number(rec.sisaTenorAwal) || 0) - paidTenor);
+        const paidPokok = (rec.payments || []).reduce((s, p) => s + (Number(p.principal) || 0), 0);
+        const remPokok = Math.max(0, (Number(rec.sisaAwal) || 0) - paidPokok);
+
+        if (remTenor <= 0 || remPokok <= 0) {
+          const lastPay = (rec.payments || [])[(rec.payments || []).length - 1];
+          const lunasMonth = lastPay ? getBookMonthLabelWithYear(lastPay.monthIdx) : getBookMonthLabelWithYear(activeMonthIndex);
+          db.sisaOktoberLunas.push({
+            id: rec.id,
+            name: rec.name,
+            sisaAwal: Number(rec.sisaAwal) || 0,
+            totalPokokTerbayar: paidPokok || Number(rec.sisaAwal) || 0,
+            totalJasaTerbayar: (Number(rec.jasaDibayarAwal) || 0) + (rec.payments || []).reduce((s, p) => s + (Number(p.interest) || 0), 0),
+            lunasMonthLabel: lunasMonth
+          });
+        } else {
+          stillActive.push(rec);
+        }
+      });
+      db.sisaOktoberRecords = stillActive;
+    }
+
+    function reconcileAutomaticKasEntries(db) {
+      const existingByKey = new Map();
+      (db.kasEntries || []).forEach((k) => {
+        if (k.autoKey) existingByKey.set(k.autoKey, k);
+      });
+
+      const manualEntries = (db.kasEntries || []).filter((k) => !k.autoKey);
+      const generatedAuto = [];
+
+      const pushAuto = (autoKey, defaultObj) => {
+        const prev = existingByKey.get(autoKey);
+        if (prev && prev.customEdited) {
+          generatedAuto.push(prev);
+        } else {
+          generatedAuto.push({
+            id: prev ? prev.id : 'AUTO-' + autoKey,
+            autoKey,
+            ...defaultObj
+          });
+        }
+      };
+
+      // 1. Simpanan Wajib (SW)
+      db.members.forEach((m) => {
+        const monthly = m.swMonthly || {};
+        Object.keys(monthly).forEach((mIdxStr) => {
+          const amt = Number(monthly[mIdxStr]) || 0;
+          if (amt > 0) {
+            const mIdx = Number(mIdxStr);
+            const mLabel = BOOK_MONTHS[mIdx] || 'Bulan';
+            pushAuto(`SW_${m.id}_${mIdx}`, {
+              date: `${String(currentBookYear).split('-')[0]}-${String(((mIdx + 10) % 12) + 1).padStart(2, '0')}-15`,
+              type: 'MASUK',
+              category: 'SIMPANAN_WAJIB',
+              amount: amt,
+              desc: `Setoran Simpanan Wajib (${mLabel}) — ${m.name} (${m.no})`
+            });
+          }
+        });
+      });
+
+      // 2. Pinjaman Baru & Angsurannya
+      db.loans.forEach((ln) => {
+        if ((Number(ln.principal) || 0) > 0) {
+          pushAuto(`LOAN_OUT_${ln.id}`, {
+            date: ln.date || todayISO(),
+            type: 'KELUAR',
+            category: 'PENCAIRAN_PINJAMAN',
+            amount: Number(ln.principal) || 0,
+            desc: `Pencairan Pinjaman Baru — ${ln.memberName}`
+          });
+        }
+        (ln.payments || []).forEach((p, idx) => {
+          if ((Number(p.principal) || 0) > 0) {
+            pushAuto(`LOAN_POKOK_${ln.id}_${idx}`, {
+              date: p.date || todayISO(),
+              type: 'MASUK',
+              category: 'ANGSURAN_POKOK',
+              amount: Number(p.principal) || 0,
+              desc: `Angsuran Pokok Pinjaman (${BOOK_MONTHS[p.monthIdx] || ''}) — ${ln.memberName}`
+            });
+          }
+          if ((Number(p.interest) || 0) > 0) {
+            pushAuto(`LOAN_JASA_${ln.id}_${idx}`, {
+              date: p.date || todayISO(),
+              type: 'MASUK',
+              category: 'JASA_PINJAMAN',
+              amount: Number(p.interest) || 0,
+              desc: `Pendapatan Jasa Pinjaman (${BOOK_MONTHS[p.monthIdx] || ''}) — ${ln.memberName}`
+            });
+          }
+        });
+      });
+
+      // 3. Sisa Pinjaman Oktober (Aktif & Lunas)
+      const allOkt = [...db.sisaOktoberRecords, ...db.sisaOktoberLunas];
+      allOkt.forEach((rec) => {
+        (rec.payments || []).forEach((p, idx) => {
+          if ((Number(p.principal) || 0) > 0) {
+            pushAuto(`OKT_POKOK_${rec.id}_${idx}`, {
+              date: p.date || todayISO(),
+              type: 'MASUK',
+              category: 'SISA_OKT_POKOK',
+              amount: Number(p.principal) || 0,
+              desc: `Bayar Pokok Sisa Pinjaman Okt (${BOOK_MONTHS[p.monthIdx] || ''}) — ${rec.name}`
+            });
+          }
+          if ((Number(p.interest) || 0) > 0) {
+            pushAuto(`OKT_JASA_${rec.id}_${idx}`, {
+              date: p.date || todayISO(),
+              type: 'MASUK',
+              category: 'SISA_OKT_JASA',
+              amount: Number(p.interest) || 0,
+              desc: `Bayar Jasa Sisa Pinjaman Okt (${BOOK_MONTHS[p.monthIdx] || ''}) — ${rec.name}`
+            });
+          }
+        });
+      });
+
+      db.kasEntries = [...generatedAuto, ...manualEntries].sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    }
+
+    function saveDB(db) {
+      migrateCompletedSisaOktober(db);
+      reconcileAutomaticKasEntries(db);
+      localStorage.setItem(getActiveStorageKey(), JSON.stringify(db));
+      syncFirebaseNow(false);
+    }
+
+    /* Firebase RTDB Sync */
+    function getFirebaseDbPathUrl() {
+      const base = (firebaseConfig.databaseURL || '').replace(/\/$/, '');
+      if (!base) return '';
+      return `${base}/usp_pgri_klampis/${currentMode}/${encodeURIComponent(currentBookYear)}.json`;
+    }
+
+    function syncFirebaseNow(manualTrigger = false) {
+      const url = getFirebaseDbPathUrl();
+      if (!url) return;
+      const db = loadDB();
+      if (el('cloudSyncChip')) el('cloudSyncChip').innerHTML = '&#9729;&#65039; Menyinkronkan Firebase...';
+
+      fetch(url, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(db)
+      })
+        .then((r) => {
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          if (el('cloudSyncChip')) el('cloudSyncChip').innerHTML = '&#9989; Firebase RTDB Tersinkron';
+          if (manualTrigger) showToast('Database berhasil disinkronkan ke Firebase Realtime Database!');
+        })
+        .catch(() => {
+          if (el('cloudSyncChip')) el('cloudSyncChip').innerHTML = '&#9729;&#65039; Mode Lokal / Offline Siap';
+          if (manualTrigger) showToast('Tersimpan lokal (cek koneksi internet untuk Firebase RTDB).', true);
+        });
+    }
+
+    /* Balance Calculators per Active Month */
+    function getLoanBalanceAtMonth(ln, monthIdx) {
+      const startIdx = Number(ln.startMonthIdx) || 0;
+      if (monthIdx < startIdx) return { active: false, paidUpToMonth: 0, sisa: 0 };
+      const paidUpToMonth = (ln.payments || [])
+        .filter((p) => (Number(p.monthIdx) || 0) <= monthIdx)
+        .reduce((s, p) => s + (Number(p.principal) || 0), 0);
+      return {
+        active: true,
+        paidUpToMonth,
+        sisa: Math.max(0, (Number(ln.principal) || 0) - paidUpToMonth)
+      };
+    }
+
+    function getSisaOktBalanceAtMonth(rec, monthIdx) {
+      const paidUpToMonth = (rec.payments || [])
+        .filter((p) => (Number(p.monthIdx) || 0) <= monthIdx)
+        .reduce((s, p) => s + (Number(p.principal) || 0), 0);
+      const paidThisMonth = (rec.payments || [])
+        .filter((p) => (Number(p.monthIdx) || 0) === monthIdx)
+        .reduce((s, p) => s + (Number(p.principal) || 0), 0);
+      return {
+        paidUpToMonth,
+        paidThisMonth,
+        sisa: Math.max(0, (Number(rec.sisaAwal) || 0) - paidUpToMonth)
+      };
+    }
+
+    function computeFinancialSummary(db) {
       let totalInitSimpanan = 0;
       let totalSwTahunIni = 0;
       db.members.forEach((m) => {
         totalInitSimpanan += Number(m.initialSimpanan) || 0;
-        const swSum = Object.values(m.swMonthly || {}).reduce((s, v) => s + (Number(v) || 0), 0);
-        totalSwTahunIni += swSum;
+        totalSwTahunIni += Object.values(m.swMonthly || {}).reduce((s, v) => s + (Number(v) || 0), 0);
       });
       const totalSemuaSimpanan = totalInitSimpanan + totalSwTahunIni;
 
       let totalSisaLoanBaru = 0;
       db.loans.forEach((ln) => {
-        totalSisaLoanBaru += getLoanBalanceAtMonth(ln, activeMonthIndex).sisa;
+        const bal = getLoanBalanceAtMonth(ln, activeMonthIndex);
+        if (bal.active) totalSisaLoanBaru += bal.sisa;
       });
 
       let totalSisaOktBulanAktif = 0;
       db.sisaOktoberRecords.forEach((rec) => {
         totalSisaOktBulanAktif += getSisaOktBalanceAtMonth(rec, activeMonthIndex).sisa;
       });
+
       const totalSemuaDipinjamkan = totalSisaLoanBaru + totalSisaOktBulanAktif;
 
       let kasMasuk = 0;
@@ -2675,17 +2245,42 @@
       });
       const saldoKasAkhir = (Number(db.saldoAwalKas) || 0) + kasMasuk - kasKeluar;
 
-      el('dashHeroSub').textContent = `Tahun Buku ${currentBookYear} • Posisi Bulan Aktif: ${activeMonthLabel}`;
-      el('dashTotalSimpanan').textContent = formatRp(totalSemuaSimpanan);
-      el('dashSimpananSub').textContent = `Simpanan Per Okt ${formatRp(totalInitSimpanan)} + SW ${formatRp(totalSwTahunIni)}`;
-      el('dashSisaPinjamLabel').textContent = `Total Uang Dipinjamkan (${activeMonthLabel})`;
-      el('dashTotalDipinjamkan').textContent = formatRp(totalSemuaDipinjamkan);
-      el('dashDipinjamkanSub').textContent = `Pinjaman Baru ${formatRp(totalSisaLoanBaru)} + Sisa Okt ${formatRp(totalSisaOktBulanAktif)}`;
-      el('dashSaldoKas').textContent = formatRp(saldoKasAkhir);
+      return {
+        totalInitSimpanan,
+        totalSwTahunIni,
+        totalSemuaSimpanan,
+        totalSisaLoanBaru,
+        totalSisaOktBulanAktif,
+        totalSemuaDipinjamkan,
+        kasMasuk,
+        kasKeluar,
+        saldoKasAkhir
+      };
+    }
+
+    /* Render All Views */
+    function renderAllViews() {
+      const db = loadDB();
+      migrateCompletedSisaOktober(db);
+      reconcileAutomaticKasEntries(db);
+
+      const summary = computeFinancialSummary(db);
+      const monthLabel = getBookMonthLabelWithYear(activeMonthIndex);
+
+      if (el('gasWebAppUrlInput')) el('gasWebAppUrlInput').value = db.securityConfig.gasWebAppUrl || DEFAULT_GAS_WEB_APP_URL;
+
+      // Dashboard
+      el('dashHeroSub').textContent = `Tahun Buku ${currentBookYear} • Posisi Bulan Aktif: ${monthLabel}`;
+      el('dashTotalSimpanan').textContent = formatRp(summary.totalSemuaSimpanan);
+      el('dashSimpananSub').textContent = `Simpanan Per Okt ${formatRp(summary.totalInitSimpanan)} + SW ${formatRp(summary.totalSwTahunIni)}`;
+      el('dashSisaPinjamLabel').textContent = `Total Uang Dipinjamkan (${monthLabel})`;
+      el('dashTotalDipinjamkan').textContent = formatRp(summary.totalSemuaDipinjamkan);
+      el('dashDipinjamkanSub').textContent = `Pinjaman Baru ${formatRp(summary.totalSisaLoanBaru)} + Sisa Okt ${formatRp(summary.totalSisaOktBulanAktif)}`;
+      el('dashSaldoKas').textContent = formatRp(summary.saldoKasAkhir);
       el('dashMemberCount').textContent = `${db.members.length} Anggota`;
       el('dashBorrowerSub').textContent = `${db.loans.length + db.sisaOktoberRecords.length} Peminjam Aktif • ${db.sisaOktoberLunas.length} Lunas`;
 
-      const recentKas = [...db.kasEntries].reverse().slice(0, 8);
+      const recentKas = [...db.kasEntries].slice(-8).reverse();
       el('dashRecentKasBody').innerHTML = recentKas.length
         ? recentKas.map((k) => `
             <tr>
@@ -2693,18 +2288,18 @@
               <td><span class="badge ${k.autoKey ? 'badge-info' : 'badge-warning'}">${k.autoKey ? 'Otomatis' : 'Manual'}</span></td>
               <td><span class="badge ${k.type === 'MASUK' ? 'badge-success' : 'badge-danger'}">${k.type}</span></td>
               <td>${k.desc}</td>
-              <td class="tabular ${k.type === 'MASUK' ? 'text-green' : 'text-red'}"><strong>${k.type === 'MASUK' ? '+' : '-'}${formatRp(k.amount)}</strong></td>
+              <td class="tabular ${k.type === 'MASUK' ? 'text-green' : 'text-red'}"><strong>${formatRp(k.amount)}</strong></td>
             </tr>
           `).join('')
-        : '<tr><td colspan="5" class="empty-cell">Belum ada mutasi transaksi kas.</td></tr>';
+        : '<tr><td colspan="5" class="empty-cell">Belum ada transaksi tercatat pada tahun buku ini.</td></tr>';
 
       renderMembersTable(db);
       renderSimpananTable(db);
       renderLoansTable(db);
-      renderAsetUspView(db, { totalInitSimpanan, totalSwTahunIni, totalSemuaSimpanan, totalSisaLoanBaru, totalSisaOktBulanAktif, totalSemuaDipinjamkan, saldoKasAkhir });
+      renderAsetUspView(db, summary);
       renderSisaOktoberView(db);
       renderShuView(db);
-      renderBukuKasTable(db, { kasMasuk, kasKeluar, saldoKasAkhir });
+      renderBukuKasTable(db, summary);
     }
 
     /* Module: Data Anggota */
@@ -2712,15 +2307,16 @@
       e.preventDefault();
       const db = loadDB();
       const no = el('memberNoInput').value.trim();
-      const nip = el('memberNipInput').value.trim() || '-';
+      const nip = el('memberNipInput').value.trim();
       const name = el('memberNameInput').value.trim();
-      const unit = el('memberUnitInput').value.trim() || '-';
-      const phone = el('memberPhoneInput').value.trim() || '-';
-      const tarifSw = Number(el('memberTarifSwInput').value) || Number(db.swDefaultRate) || 50000;
+      const unit = el('memberUnitInput').value.trim();
+      const phone = el('memberPhoneInput').value.trim();
+      const tarifSw = Math.max(0, Number(el('memberTarifSwInput').value) || Number(db.swDefaultRate) || 50000);
       const status = el('memberStatusInput').value || 'Aktif';
-      const initialSimpanan = Number(el('memberInitSaveInput').value) || 0;
+      const initialSimpanan = Math.max(0, Number(el('memberInitSaveInput').value) || 0);
+
       db.members.push({
-        id: 'M-' + Date.now(),
+        id: 'MBR-' + Date.now(),
         no,
         nip,
         name,
@@ -2734,7 +2330,6 @@
       saveDB(db);
       e.target.reset();
       el('memberTarifSwInput').value = db.swDefaultRate || 50000;
-      el('memberInitSaveInput').value = 0;
       renderAllViews();
       showToast(`Anggota ${name} berhasil ditambahkan.`);
     }
@@ -2746,7 +2341,7 @@
       m.initialSimpanan = Math.max(0, Number(val) || 0);
       saveDB(db);
       renderAllViews();
-      showToast(`Jumlah Simpanan Per Okt Tahun Sebelumnya untuk ${m.name} diperbarui.`);
+      showToast(`Simpanan Per Oktober Tahun Sebelumnya untuk ${m.name} diperbarui.`);
     }
 
     function openEditMemberModal(memberId) {
@@ -2756,10 +2351,10 @@
 
       el('editMemberId').value = m.id;
       el('editMemberNoInput').value = m.no || '';
-      el('editMemberNipInput').value = (m.nip && m.nip !== '-') ? m.nip : '';
+      el('editMemberNipInput').value = m.nip || '';
       el('editMemberNameInput').value = m.name || '';
-      el('editMemberUnitInput').value = (m.unit && m.unit !== '-') ? m.unit : '';
-      el('editMemberPhoneInput').value = (m.phone && m.phone !== '-') ? m.phone : '';
+      el('editMemberUnitInput').value = m.unit || '';
+      el('editMemberPhoneInput').value = m.phone || '';
       el('editMemberTarifSwInput').value = Number(m.tarifSw) || Number(db.swDefaultRate) || 50000;
       el('editMemberStatusInput').value = m.status || 'Aktif';
       el('editMemberInitSaveInput').value = Number(m.initialSimpanan) || 0;
@@ -2778,19 +2373,14 @@
       const m = db.members.find((x) => x.id === memberId);
       if (!m) return;
 
-      m.no = el('editMemberNoInput').value.trim() || m.no;
-      m.nip = el('editMemberNipInput').value.trim() || '-';
-      m.name = el('editMemberNameInput').value.trim() || m.name;
-      m.unit = el('editMemberUnitInput').value.trim() || '-';
-      m.phone = el('editMemberPhoneInput').value.trim() || '-';
+      m.no = el('editMemberNoInput').value.trim();
+      m.nip = el('editMemberNipInput').value.trim();
+      m.name = el('editMemberNameInput').value.trim();
+      m.unit = el('editMemberUnitInput').value.trim();
+      m.phone = el('editMemberPhoneInput').value.trim();
       m.tarifSw = Math.max(0, Number(el('editMemberTarifSwInput').value) || 0);
       m.status = el('editMemberStatusInput').value || 'Aktif';
       m.initialSimpanan = Math.max(0, Number(el('editMemberInitSaveInput').value) || 0);
-
-      // Sinkronkan nama peminjam di pinjaman aktif jika namanya diubah
-      (db.loans || []).forEach((ln) => {
-        if (ln.memberId === m.id) ln.memberName = m.name;
-      });
 
       saveDB(db);
       closeEditMemberModal();
@@ -2805,83 +2395,88 @@
         memberSortField = field;
         memberSortDir = 'asc';
       }
-      updateMemberSortControlsUi();
       renderMembersTable();
     }
 
     function changeMemberSortFromSelect() {
       const sel = el('memberSortFieldSelect');
       if (sel) memberSortField = sel.value || 'no';
-      updateMemberSortControlsUi();
       renderMembersTable();
     }
 
     function toggleMemberSortDirection() {
       memberSortDir = memberSortDir === 'asc' ? 'desc' : 'asc';
-      updateMemberSortControlsUi();
       renderMembersTable();
     }
 
-    function updateMemberSortControlsUi() {
-      const sel = el('memberSortFieldSelect');
-      if (sel && Array.from(sel.options).some((o) => o.value === memberSortField)) {
-        sel.value = memberSortField;
-      }
-      const dirBtn = el('memberSortDirBtn');
-      if (dirBtn) {
-        dirBtn.innerHTML = memberSortDir === 'asc'
+    function updateMemberSortIndicators() {
+      if (el('memberSortFieldSelect')) el('memberSortFieldSelect').value = memberSortField;
+      if (el('memberSortDirBtn')) {
+        el('memberSortDirBtn').innerHTML = memberSortDir === 'asc'
           ? '&#8593; Sort: Naik (A-Z / Kecil-Besar)'
           : '&#8595; Sort: Turun (Z-A / Besar-Kecil)';
       }
       document.querySelectorAll('.sort-th-btn').forEach((btn) => {
-        const isCurrent = btn.dataset.sortCol === memberSortField;
-        btn.classList.toggle('active', isCurrent);
+        const col = btn.dataset.sortCol;
         const ind = btn.querySelector('.sort-ind');
-        if (ind) {
-          ind.innerHTML = isCurrent ? (memberSortDir === 'asc' ? '&#9650;' : '&#9660;') : '&#8597;';
+        if (col === memberSortField) {
+          btn.classList.add('active');
+          if (ind) ind.innerHTML = memberSortDir === 'asc' ? '&#8593;' : '&#8595;';
+        } else {
+          btn.classList.remove('active');
+          if (ind) ind.innerHTML = '&#8597;';
         }
       });
     }
 
+    function deleteMember(id) {
+      openConfirmDialog('Hapus Anggota', 'Yakin ingin menghapus anggota ini dari daftar?', () => {
+        const db = loadDB();
+        db.members = db.members.filter((m) => m.id !== id);
+        saveDB(db);
+        renderAllViews();
+        showToast('Data anggota dihapus.');
+      });
+    }
+
     function renderMembersTable(db = loadDB()) {
-      updateMemberSortControlsUi();
+      updateMemberSortIndicators();
       const q = (el('memberSearchInput')?.value || '').toLowerCase();
-      const filtered = db.members.filter((m) =>
-        (m.name || '').toLowerCase().includes(q) ||
-        (m.no || '').toLowerCase().includes(q) ||
-        (m.nip || '').toLowerCase().includes(q) ||
-        (m.unit || '').toLowerCase().includes(q)
+      const filtered = db.members.filter(
+        (m) =>
+          (m.name || '').toLowerCase().includes(q) ||
+          (m.no || '').toLowerCase().includes(q) ||
+          (m.nip || '').toLowerCase().includes(q) ||
+          (m.unit || '').toLowerCase().includes(q)
       );
 
-      const sorted = [...filtered].sort((a, b) => {
-        const swA = Object.values(a.swMonthly || {}).reduce((s, v) => s + (Number(v) || 0), 0);
-        const swB = Object.values(b.swMonthly || {}).reduce((s, v) => s + (Number(v) || 0), 0);
-        const totA = (Number(a.initialSimpanan) || 0) + swA;
-        const totB = (Number(b.initialSimpanan) || 0) + swB;
+      const getMemberTotalSimpanan = (m) => {
+        const swSum = Object.values(m.swMonthly || {}).reduce((s, v) => s + (Number(v) || 0), 0);
+        return (Number(m.initialSimpanan) || 0) + swSum;
+      };
 
-        let cmp = 0;
-        if (memberSortField === 'initialSimpanan') {
-          cmp = (Number(a.initialSimpanan) || 0) - (Number(b.initialSimpanan) || 0);
-        } else if (memberSortField === 'totalSimpanan') {
-          cmp = totA - totB;
-        } else if (memberSortField === 'tarifSw') {
-          cmp = (Number(a.tarifSw) || 0) - (Number(b.tarifSw) || 0);
-        } else {
-          const valA = String(a[memberSortField] || '').toLowerCase();
-          const valB = String(b[memberSortField] || '').toLowerCase();
-          cmp = valA.localeCompare(valB, 'id', { numeric: true });
+      const sorted = [...filtered].sort((a, b) => {
+        const dir = memberSortDir === 'asc' ? 1 : -1;
+        if (memberSortField === 'tarifSw') {
+          return ((Number(a.tarifSw) || 0) - (Number(b.tarifSw) || 0)) * dir;
         }
-        return memberSortDir === 'asc' ? cmp : -cmp;
+        if (memberSortField === 'initialSimpanan') {
+          return ((Number(a.initialSimpanan) || 0) - (Number(b.initialSimpanan) || 0)) * dir;
+        }
+        if (memberSortField === 'totalSimpanan') {
+          return (getMemberTotalSimpanan(a) - getMemberTotalSimpanan(b)) * dir;
+        }
+        const valA = String(a[memberSortField] || '').trim();
+        const valB = String(b[memberSortField] || '').trim();
+        return valA.localeCompare(valB, 'id', { numeric: true, sensitivity: 'base' }) * dir;
       });
 
       el('membersTableBody').innerHTML = sorted.length
         ? sorted.map((m) => {
             const initSimp = Number(m.initialSimpanan) || 0;
-            const swSum = Object.values(m.swMonthly || {}).reduce((s, v) => s + (Number(v) || 0), 0);
-            const tot = initSimp + swSum;
+            const totalSimp = getMemberTotalSimpanan(m);
             const tarifSw = Number(m.tarifSw) || Number(db.swDefaultRate) || 50000;
-            const statusStr = m.status || 'Aktif';
-            const isAktif = statusStr.toLowerCase() === 'aktif';
+            const status = m.status || 'Aktif';
             return `
               <tr>
                 <td><strong>${m.no}</strong></td>
@@ -2890,11 +2485,11 @@
                 <td>${m.unit || '-'}</td>
                 <td class="tabular">${m.phone || '-'}</td>
                 <td class="tabular text-blue">${formatRp(tarifSw)}</td>
-                <td><span class="badge ${isAktif ? 'badge-success' : 'badge-danger'}">${statusStr}</span></td>
-                <td class="tabular">
-                  <input type="number" class="form-control" style="width:145px;padding:5px 8px;font-size:12px;font-weight:700;color:#0f766e" min="0" step="10000" value="${initSimp}" onchange="updateMemberInitialSimpanan('${m.id}', this.value)" title="Edit manual Jumlah Simpanan Per Oktober Tahun Buku Sebelumnya" />
+                <td><span class="badge ${status === 'Aktif' ? 'badge-success' : 'badge-danger'}">${status}</span></td>
+                <td>
+                  <input type="number" class="form-control tabular" style="width:135px;padding:5px 8px;font-size:12px" min="0" value="${initSimp}" onchange="updateMemberInitialSimpanan('${m.id}', this.value)" />
                 </td>
-                <td class="tabular"><strong>${formatRp(tot)}</strong></td>
+                <td class="tabular"><strong>${formatRp(totalSimp)}</strong></td>
                 <td>
                   <div style="display:flex;gap:6px;flex-wrap:wrap">
                     <button type="button" class="btn btn-warning-soft btn-sm" onclick="openEditMemberModal('${m.id}')">Edit</button>
@@ -2907,33 +2502,22 @@
         : '<tr><td colspan="10" class="empty-cell">Tidak ada data anggota ditemukan.</td></tr>';
     }
 
-    function deleteMember(id) {
-      openConfirmDialog('Hapus Anggota', 'Hapus data anggota ini dari daftar?', () => {
-        const db = loadDB();
-        db.members = db.members.filter((m) => m.id !== id);
-        saveDB(db);
-        renderAllViews();
-        showToast('Data anggota dihapus.');
-      });
-    }
-
     function downloadMembersTemplate() {
-      const templateRows = [
+      const sample = [
         {
-          'No. Anggota': 'A-005',
-          'NIP': '198205122006041008',
-          'Nama Lengkap': 'CONTOH NAMA ANGGOTA, S.Pd',
-          'Unit Kerja': 'SDN Klampis 1',
+          'No. Anggota': 'A-001',
+          'NIP': '198001012005011001',
+          'Nama Lengkap': 'CONTOH NAMA ANGGOTA',
+          'Unit Kerja': 'SDN KLAMPIS 1',
           'No. HP': '081234567890',
           'Tarif SW': 50000,
           'Status': 'Aktif',
-          'Jumlah Simpanan Per Oktober Tahun Sebelumnya': 2400000
+          'Jumlah Simpanan Per Oktober Tahun Sebelumnya': 2500000
         }
       ];
       const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(templateRows), 'Template_Data_Anggota');
-      XLSX.writeFile(wb, 'Template_Import_Data_Anggota_USP_Klampis.xlsx');
-      showToast('Template Excel Data Anggota berhasil diunduh.');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(sample), 'Template_Anggota');
+      XLSX.writeFile(wb, 'Template_Import_Data_Anggota.xlsx');
     }
 
     function importMembersExcel(e) {
@@ -2944,84 +2528,64 @@
         try {
           const wb = XLSX.read(ev.target.result, { type: 'binary' });
           const sheet = wb.Sheets[wb.SheetNames[0]];
-          const rows = XLSX.utils.sheet_to_json(sheet, { defval: '' });
-          if (!rows.length) {
-            showToast('File Excel kosong atau tidak terbaca.', true);
-            return;
-          }
-
+          const rows = XLSX.utils.sheet_to_json(sheet);
           const db = loadDB();
-          let addedCount = 0;
-          let updatedCount = 0;
+          let importedCount = 0;
 
-          rows.forEach((rawRow, idx) => {
-            const norm = {};
-            Object.keys(rawRow).forEach((k) => {
-              norm[k.trim().toLowerCase().replace(/\s+/g, ' ')] = rawRow[k];
-            });
+          rows.forEach((r, idx) => {
+            const name = String(r['Nama Lengkap'] || r['Nama'] || r['Nama Anggota'] || '').trim();
+            if (!name) return;
+            const no = String(r['No. Anggota'] || r['No Anggota'] || r['No'] || `A-${String(db.members.length + 1).padStart(3, '0')}`).trim();
+            const nip = String(r['NIP'] || '').trim();
+            const unit = String(r['Unit Kerja'] || r['Unit'] || '').trim();
+            const phone = String(r['No. HP'] || r['No HP'] || r['HP'] || '').trim();
+            const tarifSw = Math.max(0, Number(r['Tarif SW'] || r['Tarif_SW'] || db.swDefaultRate || 50000));
+            const statusRaw = String(r['Status'] || 'Aktif').trim();
+            const status = statusRaw.toLowerCase().includes('non') ? 'Non-Aktif' : 'Aktif';
+            const initialSimpanan = Math.max(0, Number(
+              r['Jumlah Simpanan Per Oktober Tahun Sebelumnya'] ??
+              r['Simpanan Per Oktober Tahun Sebelumnya'] ??
+              r['Simpanan Per Oktober'] ??
+              r['Saldo Awal Simpanan'] ??
+              0
+            ));
 
-            const noAnggota = String(norm['no. anggota'] || norm['no anggota'] || norm['no'] || '').trim();
-            const nip = String(norm['nip'] || '').trim() || '-';
-            const namaLengkap = String(norm['nama lengkap'] || norm['nama'] || norm['nama anggota'] || '').trim();
-            const unitKerja = String(norm['unit kerja'] || norm['unit'] || '').trim() || '-';
-            const noHp = String(norm['no. hp'] || norm['no hp'] || norm['hp'] || norm['telepon'] || '').trim() || '-';
-            const rawTarif = String(norm['tarif sw'] || norm['tarif'] || '').replace(/[^\d]/g, '');
-            const tarifSw = rawTarif ? Number(rawTarif) : (Number(db.swDefaultRate) || 50000);
-            const status = String(norm['status'] || 'Aktif').trim() || 'Aktif';
-            const rawInitSimp = String(
-              norm['jumlah simpanan per oktober tahun sebelumnya'] ||
-              norm['total simpanan per oktober tahun sebelumnya'] ||
-              norm['simpanan per oktober tahun sebelumnya'] ||
-              norm['simpanan per oktober'] ||
-              norm['saldo awal simpanan'] ||
-              norm['simpanan awal'] ||
-              ''
-            ).replace(/[^\d]/g, '');
-            const initialSimpanan = rawInitSimp ? Number(rawInitSimp) : 0;
-
-            if (!namaLengkap) return;
-
-            const existing = db.members.find(
-              (m) => (noAnggota && m.no.toLowerCase() === noAnggota.toLowerCase()) ||
-                     (m.name.toLowerCase() === namaLengkap.toLowerCase())
-            );
-
+            const existing = db.members.find((m) => (m.no && m.no === no) || (m.name && m.name.toLowerCase() === name.toLowerCase()));
             if (existing) {
-              if (noAnggota) existing.no = noAnggota;
-              if (nip !== '-') existing.nip = nip;
-              existing.name = namaLengkap;
-              existing.unit = unitKerja;
-              existing.phone = noHp;
+              existing.no = no;
+              existing.nip = nip || existing.nip;
+              existing.name = name;
+              existing.unit = unit || existing.unit;
+              existing.phone = phone || existing.phone;
               existing.tarifSw = tarifSw;
               existing.status = status;
-              existing.initialSimpanan = initialSimpanan;
-              updatedCount++;
+              if (initialSimpanan > 0) existing.initialSimpanan = initialSimpanan;
             } else {
               db.members.push({
-                id: `M-IMP-${Date.now()}-${idx}`,
-                no: noAnggota || `A-${String(db.members.length + 1).padStart(3, '0')}`,
+                id: `MBR-IMP-${Date.now()}-${idx}`,
+                no,
                 nip,
-                name: namaLengkap,
-                unit: unitKerja,
-                phone: noHp,
+                name,
+                unit,
+                phone,
                 tarifSw,
                 status,
                 initialSimpanan,
                 swMonthly: {}
               });
-              addedCount++;
             }
+            importedCount++;
           });
 
           saveDB(db);
           renderAllViews();
-          showToast(`Import selesai: ${addedCount} anggota baru ditambahkan, ${updatedCount} diperbarui.`);
+          e.target.value = '';
+          showToast(`Berhasil mengimpor ${importedCount} data anggota dari Excel!`);
         } catch (err) {
-          showToast('Gagal memproses file Excel Data Anggota.', true);
+          showToast('Gagal membaca file Excel Data Anggota.', true);
         }
       };
       reader.readAsBinaryString(file);
-      e.target.value = '';
     }
 
     /* Module: Simpanan Wajib (SW) */
@@ -3029,7 +2593,7 @@
       const db = loadDB();
       db.swDefaultRate = Math.max(0, Number(val) || 0);
       saveDB(db);
-      showToast(`Tarif default SW diperbarui ke ${formatRp(db.swDefaultRate)}`);
+      showToast(`Tarif Simpanan Wajib default diatur ke ${formatRp(db.swDefaultRate)}.`);
     }
 
     function toggleSwPayment(memberId) {
@@ -3037,13 +2601,14 @@
       const m = db.members.find((x) => x.id === memberId);
       if (!m) return;
       if (!m.swMonthly) m.swMonthly = {};
-      const cur = Number(m.swMonthly[activeMonthIndex]) || 0;
-      if (cur > 0) {
+      const currentPaid = Number(m.swMonthly[activeMonthIndex]) || 0;
+      const memberRate = Number(m.tarifSw) || Number(db.swDefaultRate) || 50000;
+      if (currentPaid > 0) {
         delete m.swMonthly[activeMonthIndex];
-        showToast(`Setoran SW ${m.name} bulan ${BOOK_MONTHS[activeMonthIndex]} dibatalkan & dihapus dari Buku Kas.`);
+        showToast(`Setoran SW ${m.name} (${BOOK_MONTHS[activeMonthIndex]}) dibatalkan.`);
       } else {
-        m.swMonthly[activeMonthIndex] = Number(m.tarifSw) || Number(db.swDefaultRate) || 50000;
-        showToast(`SW ${m.name} (${formatRp(m.swMonthly[activeMonthIndex])}) otomatis masuk Buku Kas!`);
+        m.swMonthly[activeMonthIndex] = memberRate;
+        showToast(`Setoran SW ${m.name} (${formatRp(memberRate)}) otomatis masuk Buku Kas!`);
       }
       saveDB(db);
       renderAllViews();
@@ -3051,12 +2616,11 @@
 
     function payAllMembersSwCurrentMonth() {
       const db = loadDB();
-      const defaultRate = Number(db.swDefaultRate) || 50000;
       db.members.forEach((m) => {
-        if ((m.status || 'Aktif').toLowerCase() !== 'aktif') return;
+        if ((m.status || 'Aktif') === 'Non-Aktif') return;
         if (!m.swMonthly) m.swMonthly = {};
         if (!m.swMonthly[activeMonthIndex]) {
-          m.swMonthly[activeMonthIndex] = Number(m.tarifSw) || defaultRate;
+          m.swMonthly[activeMonthIndex] = Number(m.tarifSw) || Number(db.swDefaultRate) || 50000;
         }
       });
       saveDB(db);
@@ -3064,17 +2628,33 @@
       showToast(`Semua setoran SW anggota aktif bulan ${BOOK_MONTHS[activeMonthIndex]} otomatis masuk Buku Kas Umum.`);
     }
 
+    function changeSwPage(page) {
+      swCurrentPage = Math.max(1, Number(page) || 1);
+      renderSimpananTable();
+    }
+
     function renderSimpananTable(db = loadDB()) {
       el('swActiveMonthLabel').textContent = getBookMonthLabelWithYear(activeMonthIndex);
       if (el('swDefaultRateInput')) el('swDefaultRateInput').value = db.swDefaultRate || 50000;
-      el('swTableBody').innerHTML = db.members.length
-        ? db.members.map((m, idx) => {
+
+      const totalItems = db.members.length;
+      const totalPages = Math.max(1, Math.ceil(totalItems / SW_PAGE_SIZE));
+      if (swCurrentPage > totalPages) swCurrentPage = totalPages;
+      if (swCurrentPage < 1) swCurrentPage = 1;
+
+      const startIdx = (swCurrentPage - 1) * SW_PAGE_SIZE;
+      const endIdx = Math.min(startIdx + SW_PAGE_SIZE, totalItems);
+      const pageMembers = db.members.slice(startIdx, endIdx);
+
+      el('swTableBody').innerHTML = pageMembers.length
+        ? pageMembers.map((m, idx) => {
+            const globalNo = startIdx + idx + 1;
             const paidThis = Number((m.swMonthly || {})[activeMonthIndex]) || 0;
             const swSum = Object.values(m.swMonthly || {}).reduce((s, v) => s + (Number(v) || 0), 0);
             const totalAll = (Number(m.initialSimpanan) || 0) + swSum;
             return `
               <tr>
-                <td>${idx + 1}</td>
+                <td>${globalNo}</td>
                 <td><strong>${m.no}</strong></td>
                 <td>${m.name}</td>
                 <td class="tabular ${paidThis > 0 ? 'text-green' : 'text-red'}"><strong>${formatRp(paidThis)}</strong></td>
@@ -3089,6 +2669,36 @@
             `;
           }).join('')
         : '<tr><td colspan="7" class="empty-cell">Belum ada anggota terdaftar.</td></tr>';
+
+      const pagBar = el('swPaginationBar');
+      if (pagBar) {
+        if (!totalItems) {
+          pagBar.innerHTML = '';
+        } else {
+          let pageBtns = '';
+          for (let p = 1; p <= totalPages; p++) {
+            if (totalPages <= 7 || p === 1 || p === totalPages || Math.abs(p - swCurrentPage) <= 1) {
+              pageBtns += `<button type="button" class="btn btn-sm ${p === swCurrentPage ? 'btn-primary' : ''}" onclick="changeSwPage(${p})">${p}</button>`;
+            } else if (
+              (p === 2 && swCurrentPage > 3) ||
+              (p === totalPages - 1 && swCurrentPage < totalPages - 2)
+            ) {
+              pageBtns += `<span style="padding:0 4px;color:var(--text-muted)">...</span>`;
+            }
+          }
+
+          pagBar.innerHTML = `
+            <div style="font-size:12px;color:var(--text-muted)">
+              Menampilkan <strong>${startIdx + 1}&ndash;${endIdx}</strong> dari <strong>${totalItems}</strong> anggota (20 anggota per halaman)
+            </div>
+            <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap">
+              <button type="button" class="btn btn-sm" ${swCurrentPage <= 1 ? 'disabled style="opacity:0.5;cursor:not-allowed"' : `onclick="changeSwPage(${swCurrentPage - 1})"`}>&laquo; Sebelumnya</button>
+              ${pageBtns}
+              <button type="button" class="btn btn-sm" ${swCurrentPage >= totalPages ? 'disabled style="opacity:0.5;cursor:not-allowed"' : `onclick="changeSwPage(${swCurrentPage + 1})"`}>Berikutnya &raquo;</button>
+            </div>
+          `;
+        }
+      }
     }
 
     /* Module: Pinjaman & Angsuran */
@@ -3838,6 +3448,334 @@
         ? DEFAULT_DRIVE_FOLDER_URL
         : `https://drive.google.com/drive/folders/${encodeURIComponent(folderId)}?usp=sharing`;
       window.open(targetUrl, '_blank', 'noopener');
+    }
+
+    function getLocalBackupHistoryKey() {
+      return `usp_pgri_klampis_drive_history_${currentMode}_${currentBookYear}`;
+    }
+
+    function getLocalBackupSnapshots() {
+      try {
+        const raw = localStorage.getItem(getLocalBackupHistoryKey());
+        const arr = raw ? JSON.parse(raw) : [];
+        return Array.isArray(arr) ? arr : [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function saveLocalBackupSnapshot(fileName, sourceLabel, dbObj) {
+      const list = getLocalBackupSnapshots();
+      const jsonStr = JSON.stringify(dbObj);
+      const sizeKb = Math.max(1, Math.round(jsonStr.length / 1024));
+      const item = {
+        id: 'BKP-' + Date.now(),
+        fileName,
+        createdAt: new Date().toLocaleString('id-ID') + ' WIB',
+        source: sourceLabel,
+        size: `${sizeKb} KB`,
+        summary: `${(dbObj.members || []).length} Anggota • ${(dbObj.loans || []).length} Pinjaman • ${(dbObj.kasEntries || []).length} Jurnal Kas`,
+        payload: dbObj
+      };
+      list.unshift(item);
+      localStorage.setItem(getLocalBackupHistoryKey(), JSON.stringify(list.slice(0, 25)));
+      return item;
+    }
+
+    function downloadLocalJsonFile(fileName, jsonStr) {
+      const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function saveFileToGoogleDrive(fileName, content, mimeType, isAuto, callback) {
+      const db = loadDB();
+      const gasUrl = (db.securityConfig?.gasWebAppUrl || DEFAULT_GAS_WEB_APP_URL).trim();
+      const folderId = (db.securityConfig?.driveSchedule?.folderId || DEFAULT_DRIVE_FOLDER_ID).trim();
+
+      if (window.google && google.script && google.script.run) {
+        google.script.run
+          .withSuccessHandler((res) => {
+            if (typeof callback === 'function') callback(true, res || { folderId });
+          })
+          .withFailureHandler((err) => {
+            if (typeof callback === 'function') callback(false, err);
+          })
+          .saveBackupToDrive({ fileName, content, mimeType, folderId, isAuto: Boolean(isAuto) });
+        return;
+      }
+
+      if (!gasUrl) {
+        if (typeof callback === 'function') callback(false, { reason: 'No GAS URL' });
+        return;
+      }
+
+      fetch(gasUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          action: 'saveBackupToDrive',
+          fileName,
+          content,
+          mimeType,
+          folderId,
+          bookYear: currentBookYear,
+          mode: currentMode,
+          isAuto: Boolean(isAuto)
+        })
+      })
+        .then((r) => r.json())
+        .then((res) => {
+          if (res && res.ok !== false) {
+            if (typeof callback === 'function') callback(true, res);
+          } else {
+            if (typeof callback === 'function') callback(false, res);
+          }
+        })
+        .catch((err) => {
+          if (typeof callback === 'function') callback(false, err);
+        });
+    }
+
+    function refreshDriveScheduleUi() {
+      const db = loadDB();
+      const sched = db.securityConfig?.driveSchedule || {
+        frequency: 'DAILY',
+        hour: '22',
+        folderId: DEFAULT_DRIVE_FOLDER_ID,
+        lastRun: 'Belum pernah dijalankan'
+      };
+      const snapshots = getLocalBackupSnapshots();
+      const totalFiles = Math.max(cachedDriveBackups.length, snapshots.length);
+
+      if (el('driveBackupFreqSelect')) el('driveBackupFreqSelect').value = sched.frequency || 'DAILY';
+      if (el('driveBackupHourSelect')) el('driveBackupHourSelect').value = String(sched.hour || '22');
+      if (el('driveTargetFolderIdInput')) el('driveTargetFolderIdInput').value = sched.folderId || DEFAULT_DRIVE_FOLDER_ID;
+      if (el('driveAutoBackupLastRun')) el('driveAutoBackupLastRun').value = sched.lastRun || 'Belum pernah dijalankan';
+
+      const isOff = (sched.frequency || 'OFF') === 'OFF';
+      const freqLabel = sched.frequency === 'WEEKLY'
+        ? `Mingguan (Minggu, ${sched.hour || '22'}:00 WIB)`
+        : sched.frequency === 'DAILY'
+          ? `Harian (Setiap ${sched.hour || '22'}:00 WIB)`
+          : 'Nonaktif (Manual)';
+
+      if (el('gdriveStatStatus')) {
+        el('gdriveStatStatus').textContent = isOff ? 'Manual Saja' : 'Aktif Terjadwal';
+        el('gdriveStatStatus').className = 'stat-num ' + (isOff ? 'text-amber' : 'text-blue');
+      }
+      if (el('gdriveStatSub')) el('gdriveStatSub').textContent = freqLabel;
+      if (el('gdriveStatFolderId')) el('gdriveStatFolderId').textContent = 'ID: ' + (sched.folderId || DEFAULT_DRIVE_FOLDER_ID);
+      if (el('gdriveStatLastRun')) el('gdriveStatLastRun').textContent = sched.lastRun || 'Belum Pernah';
+      if (el('gdriveStatCount')) el('gdriveStatCount').textContent = `${totalFiles} File`;
+
+      if (el('autoDriveScheduleBadge')) {
+        el('autoDriveScheduleBadge').className = 'badge ' + (isOff ? 'badge-warning' : 'badge-success');
+        el('autoDriveScheduleBadge').textContent = isOff
+          ? 'Status Trigger: Nonaktif (Manual)'
+          : `Status Trigger: Aktif (${freqLabel})`;
+      }
+    }
+
+    function saveDriveAutoBackupSchedule() {
+      const db = loadDB();
+      const freq = el('driveBackupFreqSelect')?.value || 'DAILY';
+      const hour = el('driveBackupHourSelect')?.value || '22';
+      const folderId = (el('driveTargetFolderIdInput')?.value || DEFAULT_DRIVE_FOLDER_ID).trim() || DEFAULT_DRIVE_FOLDER_ID;
+
+      db.securityConfig.driveSchedule = {
+        ...db.securityConfig.driveSchedule,
+        frequency: freq,
+        hour,
+        folderId
+      };
+      saveDB(db);
+      refreshDriveScheduleUi();
+
+      const gasUrl = (db.securityConfig?.gasWebAppUrl || DEFAULT_GAS_WEB_APP_URL).trim();
+      if (window.google && google.script && google.script.run) {
+        google.script.run
+          .withSuccessHandler(() => showToast('Jadwal Auto-Backup & Trigger Server Google berhasil disimpan!'))
+          .withFailureHandler(() => showToast('Pengaturan jadwal disimpan lokal.'))
+          .configureAutoBackupTrigger({ frequency: freq, hour: Number(hour), folderId });
+        return;
+      }
+
+      if (gasUrl) {
+        fetch(gasUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            action: 'configureAutoBackupTrigger',
+            frequency: freq,
+            hour: Number(hour),
+            folderId
+          })
+        }).catch(() => {});
+      }
+
+      showToast(`Jadwal Auto-Backup Google Drive (${freq === 'OFF' ? 'Manual' : freq + ' jam ' + hour + ':00 WIB'}) disimpan.`);
+    }
+
+    function triggerTestAutoBackupDrive() {
+      const db = loadDB();
+      const folderId = (el('driveTargetFolderIdInput')?.value || db.securityConfig?.driveSchedule?.folderId || DEFAULT_DRIVE_FOLDER_ID).trim();
+      const now = new Date();
+      const stamp = now.toISOString().replace(/[:T]/g, '-').slice(0, 16);
+      const fileName = `AutoBackup_USP_PGRI_Klampis_${currentBookYear}_${stamp}.json`;
+      const jsonStr = JSON.stringify(db, null, 2);
+      const runTimeText = now.toLocaleString('id-ID') + ' WIB';
+
+      db.securityConfig.driveSchedule = {
+        ...db.securityConfig.driveSchedule,
+        folderId,
+        lastRun: runTimeText
+      };
+      saveDB(db);
+      saveLocalBackupSnapshot(fileName, `Google Drive (${folderId})`, db);
+      refreshDriveScheduleUi();
+      refreshDriveBackupHistory(false);
+
+      showToast('Mengirim titik backup ke Google Drive...');
+      saveFileToGoogleDrive(fileName, jsonStr, 'application/json', true, (ok, res) => {
+        if (ok) {
+          showToast(`Backup ${fileName} berhasil tersimpan ke folder Google Drive!`);
+          refreshDriveBackupHistory(false);
+        } else {
+          downloadLocalJsonFile(fileName, jsonStr);
+          showToast(`Titik backup dicatat & diunduh (${fileName}).`);
+        }
+      });
+    }
+
+    function refreshDriveBackupHistory(notify = false) {
+      const db = loadDB();
+      const folderId = (db.securityConfig?.driveSchedule?.folderId || DEFAULT_DRIVE_FOLDER_ID).trim();
+      const gasUrl = (db.securityConfig?.gasWebAppUrl || DEFAULT_GAS_WEB_APP_URL).trim();
+
+      const renderRows = (items) => {
+        const tbody = el('driveBackupHistoryBody');
+        if (!tbody) return;
+        if (!items.length) {
+          tbody.innerHTML = '<tr><td colspan="5" class="empty-cell">Belum ada riwayat file backup. Klik "Backup ke GDrive Sekarang" untuk membuat titik pemulihan pertama.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = items.map((item, idx) => `
+          <tr>
+            <td><strong>${item.fileName}</strong></td>
+            <td class="tabular">${item.createdAt || '-'}</td>
+            <td><span class="badge badge-info">${item.source || 'Google Drive'}</span> <span style="font-size:11px;color:var(--text-muted)">(${item.size || 'JSON'})</span></td>
+            <td style="font-size:12px;color:#475569">${item.summary || 'Database lengkap USP-PGRI Cab. Klampis'}</td>
+            <td>
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                ${item.url ? `<a href="${item.url}" target="_blank" rel="noopener" class="btn btn-sm">Buka File</a>` : ''}
+                <button type="button" class="btn btn-primary btn-sm" onclick="restoreDriveBackupItem(${idx})">Restore</button>
+              </div>
+            </td>
+          </tr>
+        `).join('');
+      };
+
+      const localItems = getLocalBackupSnapshots();
+      cachedDriveBackups = localItems;
+      renderRows(cachedDriveBackups);
+      refreshDriveScheduleUi();
+
+      if (gasUrl) {
+        fetch(`${gasUrl}?action=listDriveBackups&folderId=${encodeURIComponent(folderId)}`)
+          .then((r) => r.json())
+          .then((res) => {
+            if (res && Array.isArray(res.files) && res.files.length) {
+              const remoteMapped = res.files.map((f) => ({
+                id: f.id,
+                fileName: f.name,
+                createdAt: f.updated || f.created || '-',
+                source: 'Google Drive Cloud',
+                size: f.size || 'JSON',
+                summary: 'Tersimpan di Folder Google Drive',
+                url: f.url || '',
+                remoteFileId: f.id
+              }));
+              cachedDriveBackups = [...remoteMapped, ...localItems];
+              renderRows(cachedDriveBackups);
+              refreshDriveScheduleUi();
+            }
+            if (notify) showToast('Daftar riwayat backup Google Drive telah diperbarui.');
+          })
+          .catch(() => {
+            if (notify) showToast('Menampilkan riwayat backup lokal & terverifikasi.');
+          });
+      } else if (notify) {
+        showToast('Daftar riwayat backup diperbarui.');
+      }
+    }
+
+    function restoreDriveBackupItem(index) {
+      const item = cachedDriveBackups[index];
+      if (!item) return;
+      openConfirmDialog(
+        'Restore Database dari Backup',
+        `Pulihkan seluruh data Tahun Buku ${currentBookYear} dari file "${item.fileName}"? Data saat ini akan digantikan oleh titik backup tersebut.`,
+        () => {
+          if (item.payload) {
+            saveDB(item.payload);
+            syncTopbarControls();
+            renderAllViews();
+            showToast(`Database berhasil dipulihkan dari ${item.fileName}!`);
+            return;
+          }
+          const db = loadDB();
+          const gasUrl = (db.securityConfig?.gasWebAppUrl || DEFAULT_GAS_WEB_APP_URL).trim();
+          if (gasUrl && item.remoteFileId) {
+            fetch(`${gasUrl}?action=getDriveBackupContent&fileId=${encodeURIComponent(item.remoteFileId)}`)
+              .then((r) => r.json())
+              .then((res) => {
+                if (res && res.content) {
+                  const parsed = typeof res.content === 'string' ? JSON.parse(res.content) : res.content;
+                  saveDB(parsed);
+                  syncTopbarControls();
+                  renderAllViews();
+                  showToast(`Database berhasil dipulihkan dari Google Drive (${item.fileName})!`);
+                } else {
+                  showToast('Gagal mengambil isi file backup dari Google Drive.', true);
+                }
+              })
+              .catch(() => showToast('Gagal terhubung ke Google Drive saat restore.', true));
+          }
+        }
+      );
+    }
+
+    function restoreFromJsonFile(e) {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const parsed = JSON.parse(ev.target.result);
+          if (!parsed || typeof parsed !== 'object') throw new Error('Invalid JSON');
+          openConfirmDialog(
+            'Konfirmasi Restore File JSON',
+            `Pulihkan database Tahun Buku ${currentBookYear} dari file "${file.name}"?`,
+            () => {
+              saveDB(parsed);
+              syncTopbarControls();
+              renderAllViews();
+              showToast(`Database berhasil dipulihkan dari ${file.name}!`);
+            }
+          );
+        } catch (err) {
+          showToast('Format file JSON backup tidak valid.', true);
+        }
+        e.target.value = '';
+      };
+      reader.readAsText(file);
     }
 
     /* Excel Exports & Imports */
