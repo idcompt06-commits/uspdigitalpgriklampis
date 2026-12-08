@@ -406,6 +406,12 @@
       color: #ffffff;
     }
     .btn-accent:hover { background: #0369a1; }
+    .btn-warning-soft {
+      background: var(--warning-soft);
+      border-color: #fde68a;
+      color: #b45309;
+    }
+    .btn-warning-soft:hover { background: #fef3c7; }
     .btn-danger-soft {
       background: var(--danger-soft);
       border-color: #fecaca;
@@ -891,7 +897,7 @@
             <div class="card-header">
               <div>
                 <h3>Daftar Pinjaman Baru / Berjalan &mdash; Posisi <span id="loanActiveMonthLabel" class="text-blue">Nopember</span></h3>
-                <p>Klik "Bayar Angsuran" untuk mencatat cicilan pokok + jasa yang langsung masuk ke Buku Kas Umum</p>
+                <p>Gunakan tombol "Bayar Angsuran" untuk mencatat cicilan, "Edit" untuk koreksi salah input, atau "Hapus" untuk membatalkan pinjaman</p>
               </div>
             </div>
             <div class="table-container">
@@ -1433,6 +1439,54 @@
     </div>
   </div>
 
+  <!-- MODAL EDIT PINJAMAN BARU -->
+  <div class="modal-backdrop" id="editLoanModal">
+    <div class="modal-box">
+      <div class="card-header">
+        <div>
+          <h3>Edit Data Pinjaman Baru</h3>
+          <p>Perubahan langsung memperbarui Buku Kas Umum dan Aset USP secara otomatis</p>
+        </div>
+        <button type="button" class="btn btn-sm" onclick="closeEditLoanModal()">&#10005;</button>
+      </div>
+      <form onsubmit="submitEditLoanModal(event)" style="display:flex;flex-direction:column;gap:12px">
+        <input type="hidden" id="editLoanId" />
+        <div class="field-group">
+          <label>Anggota Peminjam</label>
+          <select id="editLoanMemberSelect" class="form-control" required></select>
+        </div>
+        <div class="form-grid">
+          <div class="field-group">
+            <label>Tanggal Pencairan</label>
+            <input type="date" id="editLoanDateInput" class="form-control" required />
+          </div>
+          <div class="field-group">
+            <label>Bulan Pencairan (Tahun Buku)</label>
+            <select id="editLoanMonthSelect" class="form-control"></select>
+          </div>
+        </div>
+        <div class="form-grid">
+          <div class="field-group">
+            <label>Pokok Pinjaman (Rp)</label>
+            <input type="number" id="editLoanPrincipalInput" class="form-control" min="10000" step="10000" required />
+          </div>
+          <div class="field-group">
+            <label>Tenor (Bulan)</label>
+            <input type="number" id="editLoanTenorInput" class="form-control" min="1" max="36" required />
+          </div>
+        </div>
+        <div class="field-group">
+          <label>Jasa Total (%)</label>
+          <input type="number" id="editLoanInterestPctInput" class="form-control" min="0" max="50" step="0.5" required />
+        </div>
+        <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:6px">
+          <button type="button" class="btn" onclick="closeEditLoanModal()">Batal</button>
+          <button type="submit" class="btn btn-primary">&#128190; Simpan Perubahan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- MODAL TAMBAH SISA PINJAMAN OKTOBER -->
   <div class="modal-backdrop" id="addSisaOktModal">
     <div class="modal-box">
@@ -1846,7 +1900,7 @@
               id: `AUTO-LOAN-POK-${ln.id}-${idx}`,
               autoKey: `LOAN-POK-${ln.id}-${idx}`,
               date: pay.date || getBookMonthApproxDate(pay.monthIdx || 0),
-              monthIdx: Number(pay.monthIdx) || 0,
+              monthIdx: Number(pay.monthIdx || 0),
               type: 'MASUK',
               category: 'ANGSURAN_POKOK',
               desc: `Angsuran Pokok Pinjaman (${BOOK_MONTHS[pay.monthIdx || 0]}) — ${ln.memberName}`,
@@ -1858,7 +1912,7 @@
               id: `AUTO-LOAN-JAS-${ln.id}-${idx}`,
               autoKey: `LOAN-JAS-${ln.id}-${idx}`,
               date: pay.date || getBookMonthApproxDate(pay.monthIdx || 0),
-              monthIdx: Number(pay.monthIdx) || 0,
+              monthIdx: Number(pay.monthIdx || 0),
               type: 'MASUK',
               category: 'JASA_PINJAMAN',
               desc: `Pendapatan Jasa Pinjaman (${BOOK_MONTHS[pay.monthIdx || 0]}) — ${ln.memberName}`,
@@ -1879,7 +1933,7 @@
               id: `AUTO-OKT-POK-${rec.id}-${idx}`,
               autoKey: `OKT-POK-${rec.id}-${idx}`,
               date: pay.date || getBookMonthApproxDate(pay.monthIdx || 0),
-              monthIdx: Number(pay.monthIdx) || 0,
+              monthIdx: Number(pay.monthIdx || 0),
               type: 'MASUK',
               category: 'SISA_OKT_POKOK',
               desc: `Bayar Pokok Sisa Pinjaman Okt (${BOOK_MONTHS[pay.monthIdx || 0]}) — ${rec.name}`,
@@ -1891,7 +1945,7 @@
               id: `AUTO-OKT-JAS-${rec.id}-${idx}`,
               autoKey: `OKT-JAS-${rec.id}-${idx}`,
               date: pay.date || getBookMonthApproxDate(pay.monthIdx || 0),
-              monthIdx: Number(pay.monthIdx) || 0,
+              monthIdx: Number(pay.monthIdx || 0),
               type: 'MASUK',
               category: 'SISA_OKT_JASA',
               desc: `Bayar Jasa Sisa Pinjaman Okt (${BOOK_MONTHS[pay.monthIdx || 0]}) — ${rec.name}`,
@@ -2322,7 +2376,7 @@
       }
 
       const monthHtml = BOOK_MONTHS.map((m, i) => `<option value="${i}" ${i === activeMonthIndex ? 'selected' : ''}>${getBookMonthLabelWithYear(i)}</option>`).join('');
-      ['activeMonthSelect', 'swMonthSelect', 'asetMonthSelect', 'oktMonthSelect', 'loanMonthSelect', 'payMonthSelect'].forEach((id) => {
+      ['activeMonthSelect', 'swMonthSelect', 'asetMonthSelect', 'oktMonthSelect', 'loanMonthSelect', 'editLoanMonthSelect', 'payMonthSelect'].forEach((id) => {
         const s = el(id);
         if (s) s.innerHTML = monthHtml;
       });
@@ -2703,6 +2757,73 @@
       showToast(`Pinjaman ${member.name} sebesar ${formatRp(principal)} otomatis tercatat di Buku Kas!`);
     }
 
+    function openEditLoanModal(loanId) {
+      const db = loadDB();
+      const ln = db.loans.find((x) => x.id === loanId);
+      if (!ln) return;
+
+      el('editLoanId').value = ln.id;
+      const memberOptions = db.members.map((m) => `<option value="${m.id}" ${m.id === ln.memberId ? 'selected' : ''}>${m.no} — ${m.name}</option>`).join('');
+      const hasMatchedMember = db.members.some((m) => m.id === ln.memberId);
+      el('editLoanMemberSelect').innerHTML = hasMatchedMember
+        ? memberOptions
+        : `<option value="${ln.memberId || ''}" selected>${ln.memberName}</option>` + memberOptions;
+
+      el('editLoanDateInput').value = ln.date || todayISO();
+      el('editLoanMonthSelect').value = String(Number(ln.startMonthIdx) || 0);
+      el('editLoanPrincipalInput').value = Number(ln.principal) || 0;
+      el('editLoanTenorInput').value = Number(ln.tenor) || 1;
+      el('editLoanInterestPctInput').value = Number(ln.interestPct) || 0;
+
+      el('editLoanModal').classList.add('open');
+    }
+
+    function closeEditLoanModal() {
+      el('editLoanModal').classList.remove('open');
+    }
+
+    function submitEditLoanModal(e) {
+      e.preventDefault();
+      const db = loadDB();
+      const loanId = el('editLoanId').value;
+      const ln = db.loans.find((x) => x.id === loanId);
+      if (!ln) return;
+
+      const selectedMemberId = el('editLoanMemberSelect').value;
+      const foundMember = db.members.find((m) => m.id === selectedMemberId);
+      if (foundMember) {
+        ln.memberId = foundMember.id;
+        ln.memberName = foundMember.name;
+      }
+      ln.date = el('editLoanDateInput').value || ln.date || todayISO();
+      ln.startMonthIdx = Number(el('editLoanMonthSelect').value) || 0;
+      ln.principal = Number(el('editLoanPrincipalInput').value) || 0;
+      ln.tenor = Math.max(1, Number(el('editLoanTenorInput').value) || 1);
+      ln.interestPct = Math.max(0, Number(el('editLoanInterestPctInput').value) || 0);
+
+      saveDB(db);
+      closeEditLoanModal();
+      renderAllViews();
+      showToast(`Data pinjaman ${ln.memberName} berhasil diperbarui & disinkronkan ke Buku Kas!`);
+    }
+
+    function deleteLoan(loanId) {
+      const db = loadDB();
+      const ln = db.loans.find((x) => x.id === loanId);
+      if (!ln) return;
+      openConfirmDialog(
+        'Hapus Pinjaman Baru',
+        `Hapus data pinjaman atas nama "${ln.memberName}" (${formatRp(ln.principal)})? Catatan pencairan & angsuran terkait di Buku Kas Umum juga akan otomatis dihapus.`,
+        () => {
+          const freshDb = loadDB();
+          freshDb.loans = freshDb.loans.filter((x) => x.id !== loanId);
+          saveDB(freshDb);
+          renderAllViews();
+          showToast(`Pinjaman ${ln.memberName} berhasil dihapus & Buku Kas diperbarui.`);
+        }
+      );
+    }
+
     function renderLoansTable(db = loadDB()) {
       el('loanActiveMonthLabel').textContent = getBookMonthLabelWithYear(activeMonthIndex);
       if (el('loanDateInput') && !el('loanDateInput').value) el('loanDateInput').value = todayISO();
@@ -2727,7 +2848,11 @@
                 <td>${remTenor} / ${ln.tenor} bln</td>
                 <td><span class="badge ${isLunas ? 'badge-success' : 'badge-info'}">${isLunas ? 'Lunas' : 'Berjalan'}</span></td>
                 <td>
-                  <button type="button" class="btn btn-primary btn-sm" onclick="openPaymentModal('LOAN', '${ln.id}')">Bayar Angsuran</button>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap">
+                    <button type="button" class="btn btn-primary btn-sm" onclick="openPaymentModal('LOAN', '${ln.id}')">Bayar Angsuran</button>
+                    <button type="button" class="btn btn-warning-soft btn-sm" onclick="openEditLoanModal('${ln.id}')">Edit</button>
+                    <button type="button" class="btn btn-danger-soft btn-sm" onclick="deleteLoan('${ln.id}')">Hapus</button>
+                  </div>
                 </td>
               </tr>
             `;
