@@ -761,7 +761,7 @@
                 </select>
               </div>
               <div class="field-group">
-                <label>Saldo Awal Simpanan (Rp)</label>
+                <label>Jumlah Simpanan Per Oktober Tahun Sebelumnya (Rp)</label>
                 <input type="number" id="memberInitSaveInput" class="form-control" value="0" min="0" />
               </div>
               <div class="field-group" style="justify-content:flex-end">
@@ -774,7 +774,7 @@
             <div class="card-header">
               <div>
                 <h3>Daftar Anggota USP-PGRI Cab. Klampis</h3>
-                <p>Total akumulasi simpanan per anggota dihitung otomatis</p>
+                <p>Jumlah Simpanan Per Oktober tahun buku sebelumnya dapat diedit manual maupun diunggah lewat Template Excel</p>
               </div>
               <div style="display:flex;gap:8px;flex-wrap:wrap">
                 <input type="text" id="memberSearchInput" class="form-control" style="width:220px" placeholder="Cari nama / nomor / NIP..." oninput="renderMembersTable()" />
@@ -790,7 +790,6 @@
               <table>
                 <thead>
                   <tr>
-                    <th>No.</th>
                     <th>No. Anggota</th>
                     <th>NIP</th>
                     <th>Nama Lengkap</th>
@@ -798,6 +797,7 @@
                     <th>No. HP</th>
                     <th>Tarif SW</th>
                     <th>Status</th>
+                    <th>Simpanan Per Okt Thn Sebelumnya</th>
                     <th>Total Simpanan</th>
                     <th>Aksi</th>
                   </tr>
@@ -968,7 +968,7 @@
                     <th>No.</th>
                     <th>No. Anggota</th>
                     <th>Nama Anggota</th>
-                    <th>Saldo Awal Simpanan</th>
+                    <th>Simpanan Per Okt Thn Sebelumnya</th>
                     <th>Simpanan Wajib Tahun Ini</th>
                     <th>Total Simpanan di USP</th>
                   </tr>
@@ -2380,7 +2380,7 @@
 
       el('dashHeroSub').textContent = `Tahun Buku ${currentBookYear} • Posisi Bulan Aktif: ${activeMonthLabel}`;
       el('dashTotalSimpanan').textContent = formatRp(totalSemuaSimpanan);
-      el('dashSimpananSub').textContent = `Saldo Awal ${formatRp(totalInitSimpanan)} + SW ${formatRp(totalSwTahunIni)}`;
+      el('dashSimpananSub').textContent = `Simpanan Per Okt ${formatRp(totalInitSimpanan)} + SW ${formatRp(totalSwTahunIni)}`;
       el('dashSisaPinjamLabel').textContent = `Total Uang Dipinjamkan (${activeMonthLabel})`;
       el('dashTotalDipinjamkan').textContent = formatRp(totalSemuaDipinjamkan);
       el('dashDipinjamkanSub').textContent = `Pinjaman Baru ${formatRp(totalSisaLoanBaru)} + Sisa Okt ${formatRp(totalSisaOktBulanAktif)}`;
@@ -2437,8 +2437,19 @@
       saveDB(db);
       e.target.reset();
       el('memberTarifSwInput').value = db.swDefaultRate || 50000;
+      el('memberInitSaveInput').value = 0;
       renderAllViews();
       showToast(`Anggota ${name} berhasil ditambahkan.`);
+    }
+
+    function updateMemberInitialSimpanan(memberId, val) {
+      const db = loadDB();
+      const m = db.members.find((x) => x.id === memberId);
+      if (!m) return;
+      m.initialSimpanan = Math.max(0, Number(val) || 0);
+      saveDB(db);
+      renderAllViews();
+      showToast(`Jumlah Simpanan Per Okt Tahun Sebelumnya untuk ${m.name} diperbarui.`);
     }
 
     function renderMembersTable(db = loadDB()) {
@@ -2450,15 +2461,15 @@
         (m.unit || '').toLowerCase().includes(q)
       );
       el('membersTableBody').innerHTML = filtered.length
-        ? filtered.map((m, idx) => {
+        ? filtered.map((m) => {
+            const initSimp = Number(m.initialSimpanan) || 0;
             const swSum = Object.values(m.swMonthly || {}).reduce((s, v) => s + (Number(v) || 0), 0);
-            const tot = (Number(m.initialSimpanan) || 0) + swSum;
+            const tot = initSimp + swSum;
             const tarifSw = Number(m.tarifSw) || Number(db.swDefaultRate) || 50000;
             const statusStr = m.status || 'Aktif';
             const isAktif = statusStr.toLowerCase() === 'aktif';
             return `
               <tr>
-                <td>${idx + 1}</td>
                 <td><strong>${m.no}</strong></td>
                 <td class="tabular">${m.nip || '-'}</td>
                 <td><strong>${m.name}</strong></td>
@@ -2466,6 +2477,9 @@
                 <td class="tabular">${m.phone || '-'}</td>
                 <td class="tabular text-blue">${formatRp(tarifSw)}</td>
                 <td><span class="badge ${isAktif ? 'badge-success' : 'badge-danger'}">${statusStr}</span></td>
+                <td class="tabular">
+                  <input type="number" class="form-control" style="width:145px;padding:5px 8px;font-size:12px;font-weight:700;color:#0f766e" min="0" step="10000" value="${initSimp}" onchange="updateMemberInitialSimpanan('${m.id}', this.value)" title="Edit manual Jumlah Simpanan Per Oktober Tahun Buku Sebelumnya" />
+                </td>
                 <td class="tabular"><strong>${formatRp(tot)}</strong></td>
                 <td><button type="button" class="btn btn-danger-soft btn-sm" onclick="deleteMember('${m.id}')">Hapus</button></td>
               </tr>
@@ -2493,7 +2507,8 @@
           'Unit Kerja': 'SDN Klampis 1',
           'No. HP': '081234567890',
           'Tarif SW': 50000,
-          'Status': 'Aktif'
+          'Status': 'Aktif',
+          'Jumlah Simpanan Per Oktober Tahun Sebelumnya': 2400000
         }
       ];
       const wb = XLSX.utils.book_new();
@@ -2534,6 +2549,16 @@
             const rawTarif = String(norm['tarif sw'] || norm['tarif'] || '').replace(/[^\d]/g, '');
             const tarifSw = rawTarif ? Number(rawTarif) : (Number(db.swDefaultRate) || 50000);
             const status = String(norm['status'] || 'Aktif').trim() || 'Aktif';
+            const rawInitSimp = String(
+              norm['jumlah simpanan per oktober tahun sebelumnya'] ||
+              norm['total simpanan per oktober tahun sebelumnya'] ||
+              norm['simpanan per oktober tahun sebelumnya'] ||
+              norm['simpanan per oktober'] ||
+              norm['saldo awal simpanan'] ||
+              norm['simpanan awal'] ||
+              ''
+            ).replace(/[^\d]/g, '');
+            const initialSimpanan = rawInitSimp ? Number(rawInitSimp) : 0;
 
             if (!namaLengkap) return;
 
@@ -2550,6 +2575,7 @@
               existing.phone = noHp;
               existing.tarifSw = tarifSw;
               existing.status = status;
+              existing.initialSimpanan = initialSimpanan;
               updatedCount++;
             } else {
               db.members.push({
@@ -2561,7 +2587,7 @@
                 phone: noHp,
                 tarifSw,
                 status,
-                initialSimpanan: 0,
+                initialSimpanan,
                 swMonthly: {}
               });
               addedCount++;
@@ -2617,78 +2643,6 @@
       saveDB(db);
       renderAllViews();
       showToast(`Semua setoran SW anggota aktif bulan ${BOOK_MONTHS[activeMonthIndex]} otomatis masuk Buku Kas Umum.`);
-    }
-
-    function renderMembersTable(db = loadDB()) {
-      const q = (el('memberSearchInput')?.value || '').toLowerCase();
-      const filtered = db.members.filter((m) => m.name.toLowerCase().includes(q) || m.no.toLowerCase().includes(q));
-      el('membersTableBody').innerHTML = filtered.length
-        ? filtered.map((m, idx) => {
-            const swSum = Object.values(m.swMonthly || {}).reduce((s, v) => s + (Number(v) || 0), 0);
-            const tot = (Number(m.initialSimpanan) || 0) + swSum;
-            return `
-              <tr>
-                <td>${idx + 1}</td>
-                <td><strong>${m.no}</strong></td>
-                <td>${m.name}</td>
-                <td>${m.unit || '-'}</td>
-                <td class="tabular">${formatRp(m.initialSimpanan)}</td>
-                <td class="tabular text-green">${formatRp(swSum)}</td>
-                <td class="tabular"><strong>${formatRp(tot)}</strong></td>
-                <td><button type="button" class="btn btn-danger-soft btn-sm" onclick="deleteMember('${m.id}')">Hapus</button></td>
-              </tr>
-            `;
-          }).join('')
-        : '<tr><td colspan="8" class="empty-cell">Tidak ada data anggota ditemukan.</td></tr>';
-    }
-
-    function deleteMember(id) {
-      openConfirmDialog('Hapus Anggota', 'Hapus data anggota ini dari daftar?', () => {
-        const db = loadDB();
-        db.members = db.members.filter((m) => m.id !== id);
-        saveDB(db);
-        renderAllViews();
-        showToast('Data anggota dihapus.');
-      });
-    }
-
-    /* Module: Simpanan Wajib (SW) */
-    function updateSwRate(val) {
-      const db = loadDB();
-      db.swDefaultRate = Math.max(0, Number(val) || 0);
-      saveDB(db);
-      showToast(`Tarif default SW diperbarui ke ${formatRp(db.swDefaultRate)}`);
-    }
-
-    function toggleSwPayment(memberId) {
-      const db = loadDB();
-      const m = db.members.find((x) => x.id === memberId);
-      if (!m) return;
-      if (!m.swMonthly) m.swMonthly = {};
-      const cur = Number(m.swMonthly[activeMonthIndex]) || 0;
-      if (cur > 0) {
-        delete m.swMonthly[activeMonthIndex];
-        showToast(`Setoran SW ${m.name} bulan ${BOOK_MONTHS[activeMonthIndex]} dibatalkan & dihapus dari Buku Kas.`);
-      } else {
-        m.swMonthly[activeMonthIndex] = Number(db.swDefaultRate) || 50000;
-        showToast(`SW ${m.name} (${formatRp(m.swMonthly[activeMonthIndex])}) otomatis masuk Buku Kas!`);
-      }
-      saveDB(db);
-      renderAllViews();
-    }
-
-    function payAllMembersSwCurrentMonth() {
-      const db = loadDB();
-      const rate = Number(db.swDefaultRate) || 50000;
-      db.members.forEach((m) => {
-        if (!m.swMonthly) m.swMonthly = {};
-        if (!m.swMonthly[activeMonthIndex]) {
-          m.swMonthly[activeMonthIndex] = rate;
-        }
-      });
-      saveDB(db);
-      renderAllViews();
-      showToast(`Semua setoran SW bulan ${BOOK_MONTHS[activeMonthIndex]} otomatis masuk Buku Kas Umum.`);
     }
 
     function renderSimpananTable(db = loadDB()) {
@@ -2786,7 +2740,7 @@
       const monthLabel = getBookMonthLabelWithYear(activeMonthIndex);
       el('asetHeroSub').textContent = `Posisi Bulan Aktif: ${monthLabel} • Seluruh Simpanan & Uang yang Dipinjamkan Anggota`;
       el('asetTotalSimpanan').textContent = formatRp(summary.totalSemuaSimpanan);
-      el('asetSimpananBreakdown').textContent = `Saldo Awal ${formatRp(summary.totalInitSimpanan)} + SW Tahun Ini ${formatRp(summary.totalSwTahunIni)}`;
+      el('asetSimpananBreakdown').textContent = `Simpanan Per Okt ${formatRp(summary.totalInitSimpanan)} + SW Tahun Ini ${formatRp(summary.totalSwTahunIni)}`;
       el('asetPinjamCardLabel').textContent = `2. Total Uang Dipinjamkan (${monthLabel})`;
       el('asetTotalDipinjamkan').textContent = formatRp(summary.totalSemuaDipinjamkan);
       el('asetPinjamBreakdown').textContent = `Pinjaman Baru ${formatRp(summary.totalSisaLoanBaru)} + Sisa Okt ${formatRp(summary.totalSisaOktBulanAktif)}`;
@@ -3187,6 +3141,7 @@
     function exportMembersExcel() {
       const db = loadDB();
       const rows = db.members.map((m) => {
+        const initSimp = Number(m.initialSimpanan) || 0;
         const swSum = Object.values(m.swMonthly || {}).reduce((s, v) => s + (Number(v) || 0), 0);
         return {
           'No. Anggota': m.no,
@@ -3196,7 +3151,8 @@
           'No. HP': m.phone || '-',
           'Tarif SW': Number(m.tarifSw) || Number(db.swDefaultRate) || 50000,
           'Status': m.status || 'Aktif',
-          'Total Simpanan': (Number(m.initialSimpanan) || 0) + swSum
+          'Jumlah Simpanan Per Oktober Tahun Sebelumnya': initSimp,
+          'Total Simpanan': initSimp + swSum
         };
       });
       const wb = XLSX.utils.book_new();
@@ -3213,7 +3169,7 @@
           No: i + 1,
           No_Anggota: m.no,
           Nama_Anggota: m.name,
-          Saldo_Awal: Number(m.initialSimpanan) || 0,
+          Simpanan_Per_Okt_Thn_Sebelumnya: Number(m.initialSimpanan) || 0,
           SW_Tahun_Ini: swSum,
           Total_Simpanan: (Number(m.initialSimpanan) || 0) + swSum
         };
@@ -3344,12 +3300,30 @@
     }
 
     function confirmResetAllData() {
-      openConfirmDialog('Reset Data Tahun Buku', `Reset data pada mode ${currentMode.toUpperCase()} Tahun Buku ${currentBookYear} ke default awal?`, () => {
-        localStorage.removeItem(getActiveStorageKey());
-        syncTopbarControls();
-        renderAllViews();
-        showToast('Data tahun buku aktif telah di-reset.');
-      });
+      openConfirmDialog(
+        'Reset Data Tahun Buku',
+        `Reset seluruh data pada mode ${currentMode.toUpperCase()} Tahun Buku ${currentBookYear} menjadi kosong / awal?`,
+        () => {
+          localStorage.removeItem(getActiveStorageKey());
+          const freshDb = createDefaultDB();
+          freshDb.members = [];
+          freshDb.loans = [];
+          freshDb.sisaOktoberRecords = [];
+          freshDb.sisaOktoberLunas = [];
+          freshDb.kasEntries = [];
+          freshDb.saldoAwalKas = 0;
+          saveDB(freshDb);
+
+          const fbUrl = getFirebaseDbPathUrl();
+          if (fbUrl) {
+            fetch(fbUrl, { method: 'DELETE' }).catch(() => {});
+          }
+
+          syncTopbarControls();
+          renderAllViews();
+          showToast(`Seluruh data Tahun Buku ${currentBookYear} (${currentMode.toUpperCase()}) berhasil di-reset!`);
+        }
+      );
     }
 
     function openQuickBackupBeforeExit() {
