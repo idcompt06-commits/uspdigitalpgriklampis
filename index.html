@@ -1193,12 +1193,12 @@
             <div class="stat-card">
               <div class="stat-label">Saldo Awal Kas</div>
               <div class="stat-num" id="kasSaldoAwal">Rp 0</div>
-              <div class="stat-sub">Saldo pembukaan tahun buku</div>
+              <div class="stat-sub">Saldo pembukaan &amp; penyesuaian awal</div>
             </div>
             <div class="stat-card" style="border-left:4px solid var(--primary)">
               <div class="stat-label">Total Kas Masuk</div>
               <div class="stat-num text-green" id="kasTotalMasuk">Rp 0</div>
-              <div class="stat-sub">SW + Angsuran + Sisa Okt + Pemasukan Lain</div>
+              <div class="stat-sub" id="kasMasukBreakdown">SW Rp 0 &bull; Angsuran Rp 0 &bull; Sisa Okt Rp 0 &bull; Lainnya Rp 0</div>
             </div>
             <div class="stat-card" style="border-left:4px solid var(--danger)">
               <div class="stat-label">Total Kas Keluar</div>
@@ -2045,7 +2045,8 @@
             sisaAwal: Number(rec.sisaAwal) || 0,
             totalPokokTerbayar: paidPokok || Number(rec.sisaAwal) || 0,
             totalJasaTerbayar: (Number(rec.jasaDibayarAwal) || 0) + (rec.payments || []).reduce((s, p) => s + (Number(p.interest) || 0), 0),
-            lunasMonthLabel: lunasMonth
+            lunasMonthLabel: lunasMonth,
+            payments: Array.isArray(rec.payments) ? [...rec.payments] : []
           });
         } else {
           stillActive.push(rec);
@@ -2062,8 +2063,11 @@
 
       const manualEntries = (db.kasEntries || []).filter((k) => !k.autoKey);
       const generatedAuto = [];
+      const seenKeys = new Set();
 
       const pushAuto = (autoKey, defaultObj) => {
+        if (seenKeys.has(autoKey)) return;
+        seenKeys.add(autoKey);
         const prev = existingByKey.get(autoKey);
         if (prev && prev.customEdited) {
           generatedAuto.push(prev);
@@ -2129,8 +2133,11 @@
       });
 
       // 3. Sisa Pinjaman Oktober (Aktif & Lunas)
-      const allOkt = [...db.sisaOktoberRecords, ...db.sisaOktoberLunas];
-      allOkt.forEach((rec) => {
+      const allOktMap = new Map();
+      [...db.sisaOktoberRecords, ...db.sisaOktoberLunas].forEach((rec) => {
+        if (rec && rec.id) allOktMap.set(rec.id, rec);
+      });
+      allOktMap.forEach((rec) => {
         (rec.payments || []).forEach((p, idx) => {
           if ((Number(p.principal) || 0) > 0) {
             pushAuto(`OKT_POKOK_${rec.id}_${idx}`, {
@@ -2242,13 +2249,21 @@
 
       const totalSemuaDipinjamkan = totalSisaLoanBaru + totalSisaOktBulanAktif;
 
+      let saldoAwalAdj = 0;
       let kasMasuk = 0;
       let kasKeluar = 0;
       db.kasEntries.forEach((k) => {
-        if (k.type === 'MASUK') kasMasuk += Number(k.amount) || 0;
-        else kasKeluar += Number(k.amount) || 0;
+        const amt = Number(k.amount) || 0;
+        if (k.category === 'SALDO_AWAL') {
+          saldoAwalAdj += k.type === 'MASUK' ? amt : -amt;
+        } else if (k.type === 'MASUK') {
+          kasMasuk += amt;
+        } else {
+          kasKeluar += amt;
+        }
       });
-      const saldoKasAkhir = (Number(db.saldoAwalKas) || 0) + kasMasuk - kasKeluar;
+      const saldoAwalTotal = (Number(db.saldoAwalKas) || 0) + saldoAwalAdj;
+      const saldoKasAkhir = saldoAwalTotal + kasMasuk - kasKeluar;
 
       return {
         totalInitSimpanan,
@@ -2257,6 +2272,7 @@
         totalSisaLoanBaru,
         totalSisaOktBulanAktif,
         totalSemuaDipinjamkan,
+        saldoAwalTotal,
         kasMasuk,
         kasKeluar,
         saldoKasAkhir
@@ -3360,16 +3376,37 @@
 
     function renderBukuKasTable(db = loadDB(), totals) {
       if (el('kasDateInput') && !el('kasDateInput').value) el('kasDateInput').value = todayISO();
+      let saldoAwalAdj = 0;
       let kasMasuk = 0;
       let kasKeluar = 0;
-      db.kasEntries.forEach((k) => {
-        if (k.type === 'MASUK') kasMasuk += Number(k.amount) || 0;
-        else kasKeluar += Number(k.amount) || 0;
-      });
-      const saldoAkhir = (Number(db.saldoAwalKas) || 0) + kasMasuk - kasKeluar;
+      let masukSw = 0;
+      let masukPinjamanBaru = 0;
+      let masukSisaOkt = 0;
+      let masukLainnya = 0;
 
-      el('kasSaldoAwal').textContent = formatRp(db.saldoAwalKas);
+      db.kasEntries.forEach((k) => {
+        const amt = Number(k.amount) || 0;
+        if (k.category === 'SALDO_AWAL') {
+          saldoAwalAdj += k.type === 'MASUK' ? amt : -amt;
+        } else if (k.type === 'MASUK') {
+          kasMasuk += amt;
+          if (k.category === 'SIMPANAN_WAJIB') masukSw += amt;
+          else if (k.category === 'ANGSURAN_POKOK' || k.category === 'JASA_PINJAMAN') masukPinjamanBaru += amt;
+          else if (k.category === 'SISA_OKT_POKOK' || k.category === 'SISA_OKT_JASA') masukSisaOkt += amt;
+          else masukLainnya += amt;
+        } else {
+          kasKeluar += amt;
+        }
+      });
+
+      const saldoAwalTotal = (Number(db.saldoAwalKas) || 0) + saldoAwalAdj;
+      const saldoAkhir = saldoAwalTotal + kasMasuk - kasKeluar;
+
+      el('kasSaldoAwal').textContent = formatRp(saldoAwalTotal);
       el('kasTotalMasuk').textContent = formatRp(kasMasuk);
+      if (el('kasMasukBreakdown')) {
+        el('kasMasukBreakdown').textContent = `SW ${formatRp(masukSw)} • Angsuran ${formatRp(masukPinjamanBaru)} • Sisa Okt ${formatRp(masukSisaOkt)} • Lainnya ${formatRp(masukLainnya)}`;
+      }
       el('kasTotalKeluar').textContent = formatRp(kasKeluar);
       el('kasSaldoAkhir').textContent = formatRp(saldoAkhir);
 
