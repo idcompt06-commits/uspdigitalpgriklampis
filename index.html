@@ -3230,14 +3230,33 @@
     /* =====================================================================
        MODUL 4: SISA PINJAMAN OKTOBER & DATA PEMINJAM LUNAS
        ===================================================================== */
+    function getEffectiveSisaOktPayments(rec) {
+      const existing = Array.isArray(rec.payments) ? rec.payments : [];
+      if (existing.length > 0) return existing;
+      const isSettled = (Number(rec.sisaTenorAwal) || 0) <= 0 || Number(rec.totalPokokTerbayar) > 0;
+      if (!isSettled) return [];
+      const principalAmt = Number(rec.totalPokokTerbayar) || Number(rec.sisaAwal) || 0;
+      const interestAmt = Number(rec.totalJasaDibayar) || Number(rec.totalJasa) || 0;
+      if (principalAmt <= 0 && interestAmt <= 0) return [];
+      return [{
+        id: `OKTPAY_AUTO_${rec.id}`,
+        date: rec.lunasDate || getBookMonthIsoDate(Number(rec.lunasMonthIdx) || 0, 15),
+        monthIdx: Number(rec.lunasMonthIdx) || 0,
+        principal: principalAmt,
+        interest: interestAmt,
+        tenorReduce: Number(rec.sisaTenorAwal) || 0
+      }];
+    }
+
     function getSisaOktBalanceAtMonth(rec, monthIdx) {
-      const paidPrincipal = (rec.payments || [])
+      const payments = getEffectiveSisaOktPayments(rec);
+      const paidPrincipal = payments
         .filter((p) => Number(p.monthIdx) <= monthIdx)
         .reduce((s, p) => s + (Number(p.principal) || 0), 0);
-      const paidInterest = (rec.payments || [])
+      const paidInterest = payments
         .filter((p) => Number(p.monthIdx) <= monthIdx)
         .reduce((s, p) => s + (Number(p.interest) || 0), 0);
-      const paidTenor = (rec.payments || [])
+      const paidTenor = payments
         .filter((p) => Number(p.monthIdx) <= monthIdx)
         .reduce((s, p) => s + (Number(p.tenorReduce) || 0), 0);
       const sisa = Math.max(0, (Number(rec.sisaAwal) || 0) - paidPrincipal);
@@ -3262,7 +3281,7 @@
       let totalPokokTerbayar = 0;
       let totalJasaTerbayar = 0;
       [...activeList, ...lunasList].forEach((rec) => {
-        (rec.payments || []).forEach((p) => {
+        getEffectiveSisaOktPayments(rec).forEach((p) => {
           totalPokokTerbayar += Number(p.principal) || 0;
           totalJasaTerbayar += Number(p.interest) || 0;
         });
@@ -3322,8 +3341,9 @@
       if (lunasBody) {
         lunasBody.innerHTML = lunasList.length
           ? lunasList.map((rec, idx) => {
-              const pokokPaid = (rec.payments || []).reduce((s, p) => s + (Number(p.principal) || 0), 0);
-              const jasaPaid = (rec.payments || []).reduce((s, p) => s + (Number(p.interest) || 0), 0);
+              const effPayments = getEffectiveSisaOktPayments(rec);
+              const pokokPaid = effPayments.reduce((s, p) => s + (Number(p.principal) || 0), 0);
+              const jasaPaid = effPayments.reduce((s, p) => s + (Number(p.interest) || 0), 0);
               return `
                 <tr>
                   <td>${idx + 1}</td>
@@ -3713,7 +3733,7 @@
 
       // 3. Pembayaran Sisa Pinjaman Oktober (Aktif & Lunas)
       [...(db.sisaOktoberRecords || []), ...(db.sisaOktoberLunas || [])].forEach((rec) => {
-        (rec.payments || []).forEach((p) => {
+        getEffectiveSisaOktPayments(rec).forEach((p) => {
           const totalBayar = (Number(p.principal) || 0) + (Number(p.interest) || 0);
           if (totalBayar > 0) {
             autoEntries.push({
