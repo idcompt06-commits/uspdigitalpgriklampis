@@ -808,7 +808,7 @@
                 <p>Gunakan tombol Sort untuk mengurutkan data anggota atau Edit untuk memperbaiki data anggota</p>
               </div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-                <input type="text" id="memberSearchInput" class="form-control" style="width:200px" placeholder="Cari nama / nomor / NIP..." oninput="renderMembersTable()" />
+                <input type="text" id="memberSearchInput" class="form-control" style="width:200px" placeholder="Cari nama / nomor / NIP..." oninput="memberCurrentPage = 1; renderMembersTable()" />
                 <select id="memberSortFieldSelect" class="form-control" style="width:175px" onchange="changeMemberSortFromSelect()">
                   <option value="no">Sort: No. Anggota</option>
                   <option value="name">Sort: Nama Lengkap</option>
@@ -845,6 +845,7 @@
                 <tbody id="membersTableBody"></tbody>
               </table>
             </div>
+            <div id="membersPaginationBar" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid var(--border)"></div>
           </div>
         </section>
 
@@ -1809,6 +1810,8 @@
     let cachedDriveBackups = [];
     let memberSortField = 'no';
     let memberSortDir = 'asc';
+    let memberCurrentPage = 1;
+    const MEMBER_PAGE_SIZE = 20;
     let swCurrentPage = 1;
     const SW_PAGE_SIZE = 20;
 
@@ -1940,6 +1943,7 @@
 
     function changeTahunBuku(yr) {
       currentBookYear = yr;
+      memberCurrentPage = 1;
       swCurrentPage = 1;
       localStorage.setItem('usp_klampis_year', yr);
       syncTopbarControls();
@@ -1969,6 +1973,7 @@
 
     function toggleAppMode() {
       currentMode = currentMode === 'golive' ? 'sandbox' : 'golive';
+      memberCurrentPage = 1;
       swCurrentPage = 1;
       localStorage.setItem('usp_klampis_mode', currentMode);
       syncTopbarControls();
@@ -2395,17 +2400,25 @@
         memberSortField = field;
         memberSortDir = 'asc';
       }
+      memberCurrentPage = 1;
       renderMembersTable();
     }
 
     function changeMemberSortFromSelect() {
       const sel = el('memberSortFieldSelect');
       if (sel) memberSortField = sel.value || 'no';
+      memberCurrentPage = 1;
       renderMembersTable();
     }
 
     function toggleMemberSortDirection() {
       memberSortDir = memberSortDir === 'asc' ? 'desc' : 'asc';
+      memberCurrentPage = 1;
+      renderMembersTable();
+    }
+
+    function changeMemberPage(page) {
+      memberCurrentPage = Math.max(1, Number(page) || 1);
       renderMembersTable();
     }
 
@@ -2471,8 +2484,17 @@
         return valA.localeCompare(valB, 'id', { numeric: true, sensitivity: 'base' }) * dir;
       });
 
-      el('membersTableBody').innerHTML = sorted.length
-        ? sorted.map((m) => {
+      const totalItems = sorted.length;
+      const totalPages = Math.max(1, Math.ceil(totalItems / MEMBER_PAGE_SIZE));
+      if (memberCurrentPage > totalPages) memberCurrentPage = totalPages;
+      if (memberCurrentPage < 1) memberCurrentPage = 1;
+
+      const startIdx = (memberCurrentPage - 1) * MEMBER_PAGE_SIZE;
+      const endIdx = Math.min(startIdx + MEMBER_PAGE_SIZE, totalItems);
+      const pageItems = sorted.slice(startIdx, endIdx);
+
+      el('membersTableBody').innerHTML = pageItems.length
+        ? pageItems.map((m) => {
             const initSimp = Number(m.initialSimpanan) || 0;
             const totalSimp = getMemberTotalSimpanan(m);
             const tarifSw = Number(m.tarifSw) || Number(db.swDefaultRate) || 50000;
@@ -2500,92 +2522,36 @@
             `;
           }).join('')
         : '<tr><td colspan="10" class="empty-cell">Tidak ada data anggota ditemukan.</td></tr>';
-    }
 
-    function downloadMembersTemplate() {
-      const sample = [
-        {
-          'No. Anggota': 'A-001',
-          'NIP': '198001012005011001',
-          'Nama Lengkap': 'CONTOH NAMA ANGGOTA',
-          'Unit Kerja': 'SDN KLAMPIS 1',
-          'No. HP': '081234567890',
-          'Tarif SW': 50000,
-          'Status': 'Aktif',
-          'Jumlah Simpanan Per Oktober Tahun Sebelumnya': 2500000
-        }
-      ];
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(sample), 'Template_Anggota');
-      XLSX.writeFile(wb, 'Template_Import_Data_Anggota.xlsx');
-    }
-
-    function importMembersExcel(e) {
-      const file = e.target.files && e.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = (ev) => {
-        try {
-          const wb = XLSX.read(ev.target.result, { type: 'binary' });
-          const sheet = wb.Sheets[wb.SheetNames[0]];
-          const rows = XLSX.utils.sheet_to_json(sheet);
-          const db = loadDB();
-          let importedCount = 0;
-
-          rows.forEach((r, idx) => {
-            const name = String(r['Nama Lengkap'] || r['Nama'] || r['Nama Anggota'] || '').trim();
-            if (!name) return;
-            const no = String(r['No. Anggota'] || r['No Anggota'] || r['No'] || `A-${String(db.members.length + 1).padStart(3, '0')}`).trim();
-            const nip = String(r['NIP'] || '').trim();
-            const unit = String(r['Unit Kerja'] || r['Unit'] || '').trim();
-            const phone = String(r['No. HP'] || r['No HP'] || r['HP'] || '').trim();
-            const tarifSw = Math.max(0, Number(r['Tarif SW'] || r['Tarif_SW'] || db.swDefaultRate || 50000));
-            const statusRaw = String(r['Status'] || 'Aktif').trim();
-            const status = statusRaw.toLowerCase().includes('non') ? 'Non-Aktif' : 'Aktif';
-            const initialSimpanan = Math.max(0, Number(
-              r['Jumlah Simpanan Per Oktober Tahun Sebelumnya'] ??
-              r['Simpanan Per Oktober Tahun Sebelumnya'] ??
-              r['Simpanan Per Oktober'] ??
-              r['Saldo Awal Simpanan'] ??
-              0
-            ));
-
-            const existing = db.members.find((m) => (m.no && m.no === no) || (m.name && m.name.toLowerCase() === name.toLowerCase()));
-            if (existing) {
-              existing.no = no;
-              existing.nip = nip || existing.nip;
-              existing.name = name;
-              existing.unit = unit || existing.unit;
-              existing.phone = phone || existing.phone;
-              existing.tarifSw = tarifSw;
-              existing.status = status;
-              if (initialSimpanan > 0) existing.initialSimpanan = initialSimpanan;
-            } else {
-              db.members.push({
-                id: `MBR-IMP-${Date.now()}-${idx}`,
-                no,
-                nip,
-                name,
-                unit,
-                phone,
-                tarifSw,
-                status,
-                initialSimpanan,
-                swMonthly: {}
-              });
+      const pagBar = el('membersPaginationBar');
+      if (pagBar) {
+        if (!totalItems) {
+          pagBar.innerHTML = '';
+        } else {
+          let pageBtns = '';
+          for (let p = 1; p <= totalPages; p++) {
+            if (totalPages <= 7 || p === 1 || p === totalPages || Math.abs(p - memberCurrentPage) <= 1) {
+              pageBtns += `<button type="button" class="btn btn-sm ${p === memberCurrentPage ? 'btn-primary' : ''}" onclick="changeMemberPage(${p})">${p}</button>`;
+            } else if (
+              (p === 2 && memberCurrentPage > 3) ||
+              (p === totalPages - 1 && memberCurrentPage < totalPages - 2)
+            ) {
+              pageBtns += `<span style="padding:0 4px;color:var(--text-muted)">...</span>`;
             }
-            importedCount++;
-          });
+          }
 
-          saveDB(db);
-          renderAllViews();
-          e.target.value = '';
-          showToast(`Berhasil mengimpor ${importedCount} data anggota dari Excel!`);
-        } catch (err) {
-          showToast('Gagal membaca file Excel Data Anggota.', true);
+          pagBar.innerHTML = `
+            <div style="font-size:12px;color:var(--text-muted)">
+              Menampilkan <strong>${startIdx + 1}&ndash;${endIdx}</strong> dari <strong>${totalItems}</strong> anggota (20 anggota per halaman)
+            </div>
+            <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap">
+              <button type="button" class="btn btn-sm" ${memberCurrentPage <= 1 ? 'disabled style="opacity:0.5;cursor:not-allowed"' : `onclick="changeMemberPage(${memberCurrentPage - 1})"`}>&laquo; Sebelumnya</button>
+              ${pageBtns}
+              <button type="button" class="btn btn-sm" ${memberCurrentPage >= totalPages ? 'disabled style="opacity:0.5;cursor:not-allowed"' : `onclick="changeMemberPage(${memberCurrentPage + 1})"`}>Berikutnya &raquo;</button>
+            </div>
+          `;
         }
-      };
-      reader.readAsBinaryString(file);
+      }
     }
 
     /* Module: Simpanan Wajib (SW) */
@@ -2593,7 +2559,8 @@
       const db = loadDB();
       db.swDefaultRate = Math.max(0, Number(val) || 0);
       saveDB(db);
-      showToast(`Tarif Simpanan Wajib default diatur ke ${formatRp(db.swDefaultRate)}.`);
+      renderAllViews();
+      showToast(`Tarif default Simpanan Wajib diperbarui menjadi ${formatRp(db.swDefaultRate)}.`);
     }
 
     function toggleSwPayment(memberId) {
@@ -2601,31 +2568,48 @@
       const m = db.members.find((x) => x.id === memberId);
       if (!m) return;
       if (!m.swMonthly) m.swMonthly = {};
-      const currentPaid = Number(m.swMonthly[activeMonthIndex]) || 0;
-      const memberRate = Number(m.tarifSw) || Number(db.swDefaultRate) || 50000;
+      const key = String(activeMonthIndex);
+      const currentPaid = Number(m.swMonthly[key]) || 0;
+      const rate = Number(m.tarifSw) || Number(db.swDefaultRate) || 50000;
+
       if (currentPaid > 0) {
-        delete m.swMonthly[activeMonthIndex];
+        delete m.swMonthly[key];
+        saveDB(db);
+        renderAllViews();
         showToast(`Setoran SW ${m.name} (${BOOK_MONTHS[activeMonthIndex]}) dibatalkan.`);
       } else {
-        m.swMonthly[activeMonthIndex] = memberRate;
-        showToast(`Setoran SW ${m.name} (${formatRp(memberRate)}) otomatis masuk Buku Kas!`);
+        m.swMonthly[key] = rate;
+        saveDB(db);
+        renderAllViews();
+        showToast(`Setoran SW ${m.name} (${formatRp(rate)}) otomatis tercatat di Buku Kas!`);
       }
-      saveDB(db);
-      renderAllViews();
     }
 
     function payAllMembersSwCurrentMonth() {
       const db = loadDB();
-      db.members.forEach((m) => {
-        if ((m.status || 'Aktif') === 'Non-Aktif') return;
-        if (!m.swMonthly) m.swMonthly = {};
-        if (!m.swMonthly[activeMonthIndex]) {
-          m.swMonthly[activeMonthIndex] = Number(m.tarifSw) || Number(db.swDefaultRate) || 50000;
+      const activeMembers = db.members.filter((m) => (m.status || 'Aktif') === 'Aktif');
+      if (!activeMembers.length) {
+        showToast('Tidak ada anggota aktif untuk dicatat setorannya.', true);
+        return;
+      }
+      openConfirmDialog(
+        'Tandai Lunas Semua SW Bulan Ini',
+        `Catat pembayaran Simpanan Wajib bulan ${getBookMonthLabelWithYear(activeMonthIndex)} untuk seluruh ${activeMembers.length} anggota aktif?`,
+        () => {
+          const freshDb = loadDB();
+          const key = String(activeMonthIndex);
+          freshDb.members.forEach((m) => {
+            if ((m.status || 'Aktif') !== 'Aktif') return;
+            if (!m.swMonthly) m.swMonthly = {};
+            if (!(Number(m.swMonthly[key]) > 0)) {
+              m.swMonthly[key] = Number(m.tarifSw) || Number(freshDb.swDefaultRate) || 50000;
+            }
+          });
+          saveDB(freshDb);
+          renderAllViews();
+          showToast(`Seluruh setoran SW bulan ${BOOK_MONTHS[activeMonthIndex]} otomatis tercatat ke Buku Kas!`);
         }
-      });
-      saveDB(db);
-      renderAllViews();
-      showToast(`Semua setoran SW anggota aktif bulan ${BOOK_MONTHS[activeMonthIndex]} otomatis masuk Buku Kas Umum.`);
+      );
     }
 
     function changeSwPage(page) {
@@ -2634,41 +2618,53 @@
     }
 
     function renderSimpananTable(db = loadDB()) {
-      el('swActiveMonthLabel').textContent = getBookMonthLabelWithYear(activeMonthIndex);
-      if (el('swDefaultRateInput')) el('swDefaultRateInput').value = db.swDefaultRate || 50000;
+      const monthLabel = getBookMonthLabelWithYear(activeMonthIndex);
+      if (el('swActiveMonthLabel')) el('swActiveMonthLabel').textContent = monthLabel;
+      if (el('swDefaultRateInput')) el('swDefaultRateInput').value = Number(db.swDefaultRate) || 50000;
 
-      const totalItems = db.members.length;
+      const sortedMembers = [...db.members].sort((a, b) =>
+        String(a.no || '').localeCompare(String(b.no || ''), 'id', { numeric: true, sensitivity: 'base' })
+      );
+
+      const totalItems = sortedMembers.length;
       const totalPages = Math.max(1, Math.ceil(totalItems / SW_PAGE_SIZE));
       if (swCurrentPage > totalPages) swCurrentPage = totalPages;
       if (swCurrentPage < 1) swCurrentPage = 1;
 
       const startIdx = (swCurrentPage - 1) * SW_PAGE_SIZE;
       const endIdx = Math.min(startIdx + SW_PAGE_SIZE, totalItems);
-      const pageMembers = db.members.slice(startIdx, endIdx);
+      const pageItems = sortedMembers.slice(startIdx, endIdx);
 
-      el('swTableBody').innerHTML = pageMembers.length
-        ? pageMembers.map((m, idx) => {
-            const globalNo = startIdx + idx + 1;
-            const paidThis = Number((m.swMonthly || {})[activeMonthIndex]) || 0;
-            const swSum = Object.values(m.swMonthly || {}).reduce((s, v) => s + (Number(v) || 0), 0);
-            const totalAll = (Number(m.initialSimpanan) || 0) + swSum;
-            return `
-              <tr>
-                <td>${globalNo}</td>
-                <td><strong>${m.no}</strong></td>
-                <td>${m.name}</td>
-                <td class="tabular ${paidThis > 0 ? 'text-green' : 'text-red'}"><strong>${formatRp(paidThis)}</strong></td>
-                <td class="tabular">${formatRp(swSum)}</td>
-                <td class="tabular"><strong>${formatRp(totalAll)}</strong></td>
-                <td>
-                  <button type="button" class="btn btn-sm ${paidThis > 0 ? 'btn-danger-soft' : 'btn-primary'}" onclick="toggleSwPayment('${m.id}')">
-                    ${paidThis > 0 ? 'Batalkan Setoran' : '+ Catat Setor SW'}
-                  </button>
-                </td>
-              </tr>
-            `;
-          }).join('')
-        : '<tr><td colspan="7" class="empty-cell">Belum ada anggota terdaftar.</td></tr>';
+      const tbody = el('swTableBody');
+      if (tbody) {
+        tbody.innerHTML = pageItems.length
+          ? pageItems.map((m, idx) => {
+              const rowNum = startIdx + idx + 1;
+              const paidThisMonth = Number((m.swMonthly || {})[String(activeMonthIndex)]) || 0;
+              const totalSwYear = Object.values(m.swMonthly || {}).reduce((s, v) => s + (Number(v) || 0), 0);
+              const totalAllSimp = (Number(m.initialSimpanan) || 0) + totalSwYear;
+              const rate = Number(m.tarifSw) || Number(db.swDefaultRate) || 50000;
+
+              return `
+                <tr>
+                  <td>${rowNum}</td>
+                  <td><strong>${m.no}</strong></td>
+                  <td><strong>${m.name}</strong></td>
+                  <td class="tabular ${paidThisMonth > 0 ? 'text-green' : 'text-muted'}">
+                    <strong>${paidThisMonth > 0 ? formatRp(paidThisMonth) : 'Belum Setor (' + formatRp(rate) + ')'}</strong>
+                  </td>
+                  <td class="tabular">${formatRp(totalSwYear)}</td>
+                  <td class="tabular"><strong>${formatRp(totalAllSimp)}</strong></td>
+                  <td>
+                    <button type="button" class="btn btn-sm ${paidThisMonth > 0 ? 'btn-danger-soft' : 'btn-primary'}" onclick="toggleSwPayment('${m.id}')">
+                      ${paidThisMonth > 0 ? 'Batalkan Setoran' : '+ Catat Setor SW'}
+                    </button>
+                  </td>
+                </tr>
+              `;
+            }).join('')
+          : '<tr><td colspan="7" class="empty-cell">Belum ada data anggota. Tambahkan atau unggah Excel di menu Data Anggota.</td></tr>';
+      }
 
       const pagBar = el('swPaginationBar');
       if (pagBar) {
@@ -3779,6 +3775,95 @@
     }
 
     /* Excel Exports & Imports */
+    function downloadMembersTemplate() {
+      const sample = [
+        {
+          'No. Anggota': 'PGRI-001',
+          'NIP': '198001012005011001',
+          'Nama Lengkap': 'CONTOH NAMA ANGGOTA',
+          'Unit Kerja': 'SDN KLAMPIS 1',
+          'No. HP': '081234567890',
+          'Tarif SW': 50000,
+          'Status': 'Aktif',
+          'Jumlah Simpanan Per Oktober Tahun Sebelumnya': 5000000
+        }
+      ];
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(sample), 'Template_Anggota');
+      XLSX.writeFile(wb, 'Template_Import_Data_Anggota_USP_Klampis.xlsx');
+    }
+
+    function importMembersExcel(e) {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const wb = XLSX.read(ev.target.result, { type: 'binary' });
+          const sheet = wb.Sheets[wb.SheetNames[0]];
+          const rows = XLSX.utils.sheet_to_json(sheet);
+          const db = loadDB();
+          let importedCount = 0;
+
+          rows.forEach((r, idx) => {
+            const name = String(r['Nama Lengkap'] || r['Nama'] || r['NAMA'] || '').trim();
+            if (!name) return;
+            const no = String(r['No. Anggota'] || r['No Anggota'] || r['NO'] || `PGRI-${String(db.members.length + idx + 1).padStart(3, '0')}`).trim();
+            const nip = String(r['NIP'] || '').trim();
+            const unit = String(r['Unit Kerja'] || r['Unit'] || '').trim();
+            const phone = String(r['No. HP'] || r['No HP'] || r['HP'] || '').trim();
+            const tarifSw = Math.max(0, Number(r['Tarif SW'] || r['Tarif'] || db.swDefaultRate || 50000));
+            const status = String(r['Status'] || 'Aktif').trim() || 'Aktif';
+            const initSimp = Math.max(
+              0,
+              Number(
+                r['Jumlah Simpanan Per Oktober Tahun Sebelumnya'] ??
+                r['Simpanan Per Okt Thn Sebelumnya'] ??
+                r['Simpanan Per Oktober'] ??
+                r['Saldo Awal'] ??
+                0
+              )
+            );
+
+            const existing = db.members.find((m) => String(m.no || '').trim().toLowerCase() === no.toLowerCase());
+            if (existing) {
+              existing.nip = nip || existing.nip;
+              existing.name = name;
+              existing.unit = unit || existing.unit;
+              existing.phone = phone || existing.phone;
+              existing.tarifSw = tarifSw;
+              existing.status = status;
+              existing.initialSimpanan = initSimp;
+            } else {
+              db.members.push({
+                id: `MBR-IMP-${Date.now()}-${idx}`,
+                no,
+                nip,
+                name,
+                unit,
+                phone,
+                tarifSw,
+                status,
+                initialSimpanan: initSimp,
+                swMonthly: {}
+              });
+            }
+            importedCount++;
+          });
+
+          saveDB(db);
+          memberCurrentPage = 1;
+          swCurrentPage = 1;
+          renderAllViews();
+          showToast(`Berhasil mengimpor ${importedCount} data anggota dari Excel!`);
+        } catch (err) {
+          showToast('Gagal membaca file Excel Data Anggota.', true);
+        }
+        e.target.value = '';
+      };
+      reader.readAsBinaryString(file);
+    }
+
     function exportMembersExcel() {
       const db = loadDB();
       const rows = db.members.map((m) => {
