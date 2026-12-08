@@ -33,7 +33,6 @@
       --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
       --shadow-md: 0 6px 20px rgba(15, 23, 42, 0.08);
       --sidebar-w: 256px;
-      --topbar-h: 96px;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -617,7 +616,7 @@
           <div class="topbar-chips">
             <span class="chip" id="liveClockChip">&#128338; Memuat waktu...</span>
             <span class="chip chip-green" id="modeStatusChip" onclick="toggleAppMode()">&#9989; Mode: GO-LIVE (Produksi)</span>
-            <span class="chip chip-blue" id="cloudSyncChip">&#9729;&#65039; Penyimpanan Lokal &amp; Drive Siap</span>
+            <span class="chip chip-blue" id="cloudSyncChip" onclick="syncFirebaseNow(true)">&#9729;&#65039; Firebase RTDB &amp; Drive Siap</span>
           </div>
         </div>
 
@@ -652,9 +651,7 @@
           <button type="button" class="btn btn-sm" id="modeBannerBtn" onclick="toggleAppMode()">Beralih ke Mode Ujicoba</button>
         </div>
 
-        <!-- ==============================================================
-             VIEW 1: DASHBOARD
-             ============================================================== -->
+        <!-- VIEW 1: DASHBOARD -->
         <section id="view-dashboard" class="view-section active">
           <div class="hero-banner">
             <div>
@@ -715,29 +712,53 @@
           </div>
         </section>
 
-        <!-- ==============================================================
-             VIEW 2: DATA ANGGOTA
-             ============================================================== -->
+        <!-- VIEW 2: DATA ANGGOTA -->
         <section id="view-anggota" class="view-section">
           <div class="card">
             <div class="card-header">
               <div>
                 <h3>Tambah Anggota Baru</h3>
-                <p>Daftarkan anggota baru beserta saldo awal simpanan (jika pindahan dari pembukuan lama)</p>
+                <p>Daftarkan anggota baru secara manual atau unggah massal melalui Template Excel</p>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <button type="button" class="btn btn-sm" onclick="downloadMembersTemplate()">Template Excel</button>
+                <label class="btn btn-accent btn-sm" style="cursor:pointer">
+                  &#128228; Upload Excel Anggota
+                  <input type="file" accept=".xlsx,.xls" style="display:none" onchange="importMembersExcel(event)" />
+                </label>
               </div>
             </div>
             <form onsubmit="handleAddMember(event)" class="form-grid">
               <div class="field-group">
-                <label>Nomor Anggota</label>
+                <label>No. Anggota</label>
                 <input type="text" id="memberNoInput" class="form-control" placeholder="Contoh: A-026" required />
               </div>
               <div class="field-group">
-                <label>Nama Lengkap Anggota</label>
+                <label>NIP</label>
+                <input type="text" id="memberNipInput" class="form-control" placeholder="198001012005011001" />
+              </div>
+              <div class="field-group">
+                <label>Nama Lengkap</label>
                 <input type="text" id="memberNameInput" class="form-control" placeholder="Nama lengkap..." required />
               </div>
               <div class="field-group">
-                <label>Unit Kerja / Sekolah</label>
+                <label>Unit Kerja</label>
                 <input type="text" id="memberUnitInput" class="form-control" placeholder="SDN / SMPN / Cabang..." />
+              </div>
+              <div class="field-group">
+                <label>No. HP</label>
+                <input type="text" id="memberPhoneInput" class="form-control" placeholder="0812xxxxxxxx" />
+              </div>
+              <div class="field-group">
+                <label>Tarif SW (Rp)</label>
+                <input type="number" id="memberTarifSwInput" class="form-control" value="50000" min="0" step="5000" />
+              </div>
+              <div class="field-group">
+                <label>Status</label>
+                <select id="memberStatusInput" class="form-control">
+                  <option value="Aktif">Aktif</option>
+                  <option value="Non-Aktif">Non-Aktif</option>
+                </select>
               </div>
               <div class="field-group">
                 <label>Saldo Awal Simpanan (Rp)</label>
@@ -756,8 +777,13 @@
                 <p>Total akumulasi simpanan per anggota dihitung otomatis</p>
               </div>
               <div style="display:flex;gap:8px;flex-wrap:wrap">
-                <input type="text" id="memberSearchInput" class="form-control" style="width:220px" placeholder="Cari nama / nomor..." oninput="renderMembersTable()" />
-                <button type="button" class="btn btn-sm" onclick="exportMembersExcel()">Export Excel</button>
+                <input type="text" id="memberSearchInput" class="form-control" style="width:220px" placeholder="Cari nama / nomor / NIP..." oninput="renderMembersTable()" />
+                <button type="button" class="btn btn-sm" onclick="downloadMembersTemplate()">Template Excel</button>
+                <label class="btn btn-accent btn-sm" style="cursor:pointer">
+                  Upload Excel
+                  <input type="file" accept=".xlsx,.xls" style="display:none" onchange="importMembersExcel(event)" />
+                </label>
+                <button type="button" class="btn btn-primary btn-sm" onclick="exportMembersExcel()">Export Excel</button>
               </div>
             </div>
             <div class="table-container">
@@ -766,10 +792,12 @@
                   <tr>
                     <th>No.</th>
                     <th>No. Anggota</th>
-                    <th>Nama Anggota</th>
+                    <th>NIP</th>
+                    <th>Nama Lengkap</th>
                     <th>Unit Kerja</th>
-                    <th>Saldo Awal Simpanan</th>
-                    <th>SW Tahun Berjalan</th>
+                    <th>No. HP</th>
+                    <th>Tarif SW</th>
+                    <th>Status</th>
                     <th>Total Simpanan</th>
                     <th>Aksi</th>
                   </tr>
@@ -780,9 +808,7 @@
           </div>
         </section>
 
-        <!-- ==============================================================
-             VIEW 3: SIMPANAN WAJIB (SW)
-             ============================================================== -->
+        <!-- VIEW 3: SIMPANAN WAJIB (SW) -->
         <section id="view-simpanan" class="view-section">
           <div class="card">
             <div class="card-header">
@@ -821,9 +847,7 @@
           </div>
         </section>
 
-        <!-- ==============================================================
-             VIEW 4: PINJAMAN & ANGSURAN
-             ============================================================== -->
+        <!-- VIEW 4: PINJAMAN & ANGSURAN -->
         <section id="view-pinjaman" class="view-section">
           <div class="card">
             <div class="card-header">
@@ -891,9 +915,7 @@
           </div>
         </section>
 
-        <!-- ==============================================================
-             VIEW 5: ASET USP
-             ============================================================== -->
+        <!-- VIEW 5: ASET USP -->
         <section id="view-asetUsp" class="view-section">
           <div class="hero-banner" style="background:linear-gradient(125deg, #1e3a8a 0%, #0f766e 100%)">
             <div>
@@ -982,9 +1004,7 @@
           </div>
         </section>
 
-        <!-- ==============================================================
-             VIEW 6: SISA PINJAMAN (CUT-OFF OKTOBER) + PEMINJAM LUNAS
-             ============================================================== -->
+        <!-- VIEW 6: SISA PINJAMAN (CUT-OFF OKTOBER) + PEMINJAM LUNAS -->
         <section id="view-sisaOktober" class="view-section">
           <div class="stats-grid">
             <div class="stat-card">
@@ -1074,9 +1094,7 @@
           </div>
         </section>
 
-        <!-- ==============================================================
-             VIEW 7: PEMBAGIAN SHU
-             ============================================================== -->
+        <!-- VIEW 7: PEMBAGIAN SHU -->
         <section id="view-shu" class="view-section">
           <div class="stats-grid">
             <div class="stat-card">
@@ -1123,9 +1141,7 @@
           </div>
         </section>
 
-        <!-- ==============================================================
-             VIEW 8: BUKU KAS UMUM
-             ============================================================== -->
+        <!-- VIEW 8: BUKU KAS UMUM -->
         <section id="view-bukuKas" class="view-section">
           <div class="stats-grid">
             <div class="stat-card">
@@ -1226,9 +1242,7 @@
           </div>
         </section>
 
-        <!-- ==============================================================
-             VIEW 9: LAPORAN & CLOUD
-             ============================================================== -->
+        <!-- VIEW 9: LAPORAN & CLOUD -->
         <section id="view-laporan" class="view-section">
           <div class="card">
             <div class="card-header">
@@ -1239,7 +1253,7 @@
             </div>
             <div class="form-grid" style="margin-bottom:14px">
               <div class="field-group">
-                <label>URL Web App Google Apps Script (Opsional untuk Browser Lokal)</label>
+                <label>URL Web App Google Apps Script (Resmi Tertanam)</label>
                 <input type="url" id="gasWebAppUrlInput" class="form-control" placeholder="https://script.google.com/macros/s/.../exec" />
               </div>
               <div class="field-group" style="justify-content:flex-end">
@@ -1247,7 +1261,7 @@
               </div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
-              <button type="button" class="btn btn-primary" onclick="downloadFullJsonBackup()">&#128190; Download Backup JSON Lengkap</button>
+              <button type="button" class="btn btn-primary" onclick="downloadFullJsonBackup()">&#128190; Backup Manual (GDrive &amp; JSON)</button>
               <label class="btn btn-accent" style="cursor:pointer">
                 &#128228; Restore dari File JSON
                 <input type="file" accept=".json" style="display:none" onchange="restoreFromJsonFile(event)" />
@@ -1257,9 +1271,7 @@
           </div>
         </section>
 
-        <!-- ==============================================================
-             VIEW 10: AUTO BACKUP GOOGLE DRIVE
-             ============================================================== -->
+        <!-- VIEW 10: AUTO BACKUP GOOGLE DRIVE -->
         <section id="view-autoBackupGdrive" class="view-section">
           <div class="hero-banner" style="background:linear-gradient(125deg, #0369a1 0%, #0284c7 52%, #059669 100%)">
             <div>
@@ -1487,6 +1499,22 @@
       'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober'
     ];
 
+    const DEFAULT_DRIVE_FOLDER_ID = '1Q9_6wrEIzjrI1KizWrTyDHlunrAbtlrO';
+    const DEFAULT_DRIVE_FOLDER_URL = 'https://drive.google.com/drive/folders/1Q9_6wrEIzjrI1KizWrTyDHlunrAbtlrO?usp=sharing';
+    const DEFAULT_GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbyeDo4fmDPVQ6dHrUf53AGtgeyMUQw38C-0v6j0HGUyxzJ27ah6T9ENbX556Hjid1s7/exec';
+
+    // For Firebase JS SDK v7.20.0 and later, measurementId is optional
+    const firebaseConfig = {
+      apiKey: "AIzaSyC0v0jYk4YE_m1uTDuLQGd03HJ5W590ahU",
+      authDomain: "imam84-e63cf.firebaseapp.com",
+      databaseURL: "https://imam84-e63cf-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "imam84-e63cf",
+      storageBucket: "imam84-e63cf.firebasestorage.app",
+      messagingSenderId: "93320325616",
+      appId: "1:93320325616:web:09a21ccc409a6a63045535",
+      measurementId: "G-8VC42DQJZ3"
+    };
+
     const VIEW_META = {
       dashboard:        { title: 'Dashboard USP-PGRI Cab. Klampis', sub: 'Ringkasan simpanan, pinjaman berjalan, aset & arus kas koperasi' },
       anggota:          { title: 'Data Anggota USP', sub: 'Manajemen anggota koperasi & akumulasi simpanan' },
@@ -1606,11 +1634,12 @@
         sisaOktoberLunas: [],
         kasEntries: [],
         securityConfig: {
-          gasWebAppUrl: '',
+          gasWebAppUrl: DEFAULT_GAS_WEB_APP_URL,
+          driveFolderUrl: DEFAULT_DRIVE_FOLDER_URL,
           driveSchedule: {
             frequency: 'OFF',
             hour: 22,
-            folderId: '1Q9_6wrEIzjrI1KizWrTyDHlunrAbtlrO',
+            folderId: DEFAULT_DRIVE_FOLDER_ID,
             active: false,
             lastRun: 'Belum pernah dijalankan'
           }
@@ -1620,7 +1649,7 @@
     }
 
     function loadDB() {
-      let raw = localStorage.getItem(getActiveStorageKey());
+      const raw = localStorage.getItem(getActiveStorageKey());
       let db;
       if (!raw) {
         db = createDefaultDB();
@@ -1637,14 +1666,18 @@
       if (!Array.isArray(db.sisaOktoberLunas)) db.sisaOktoberLunas = [];
       if (!Array.isArray(db.kasEntries)) db.kasEntries = [];
       if (!db.securityConfig) db.securityConfig = {};
+      if (!db.securityConfig.gasWebAppUrl) db.securityConfig.gasWebAppUrl = DEFAULT_GAS_WEB_APP_URL;
+      if (!db.securityConfig.driveFolderUrl) db.securityConfig.driveFolderUrl = DEFAULT_DRIVE_FOLDER_URL;
       if (!db.securityConfig.driveSchedule) {
         db.securityConfig.driveSchedule = {
           frequency: 'OFF',
           hour: 22,
-          folderId: '1Q9_6wrEIzjrI1KizWrTyDHlunrAbtlrO',
+          folderId: DEFAULT_DRIVE_FOLDER_ID,
           active: false,
           lastRun: 'Belum pernah dijalankan'
         };
+      } else if (!db.securityConfig.driveSchedule.folderId) {
+        db.securityConfig.driveSchedule.folderId = DEFAULT_DRIVE_FOLDER_ID;
       }
       normalizeSisaOktoberMigration(db);
       reconcileAutomaticKasEntries(db);
@@ -1655,6 +1688,83 @@
       normalizeSisaOktoberMigration(db);
       reconcileAutomaticKasEntries(db);
       localStorage.setItem(getActiveStorageKey(), JSON.stringify(db));
+      pushToFirebaseRealtime(db);
+    }
+
+    /* Firebase Realtime Database REST Sync */
+    function getFirebaseDbPathUrl() {
+      const base = (firebaseConfig.databaseURL || '').replace(/\/+$/, '');
+      if (!base) return '';
+      return `${base}/usp_pgri_klampis/${currentMode}/${currentBookYear}.json`;
+    }
+
+    function pushToFirebaseRealtime(dbObj) {
+      const url = getFirebaseDbPathUrl();
+      if (!url) return;
+      const payload = {
+        ...dbObj,
+        updatedAt: new Date().toISOString(),
+        mode: currentMode,
+        bookYear: currentBookYear
+      };
+      fetch(url, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      })
+        .then((r) => {
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          if (el('cloudSyncChip')) {
+            el('cloudSyncChip').className = 'chip chip-green';
+            el('cloudSyncChip').innerHTML = '&#9729;&#65039; Firebase RTDB Tersinkron';
+          }
+        })
+        .catch(() => {
+          if (el('cloudSyncChip')) {
+            el('cloudSyncChip').className = 'chip chip-amber';
+            el('cloudSyncChip').innerHTML = '&#9729;&#65039; Lokal Aktif (RTDB Offline)';
+          }
+        });
+    }
+
+    function syncFirebaseNow(showFeedback = false) {
+      const url = getFirebaseDbPathUrl();
+      if (!url) {
+        if (showFeedback) showToast('Konfigurasi Firebase RTDB belum tersedia.', true);
+        return;
+      }
+      fetch(url)
+        .then((r) => r.json())
+        .then((remoteData) => {
+          if (remoteData && Array.isArray(remoteData.members)) {
+            const localDb = loadDB();
+            const merged = {
+              ...localDb,
+              ...remoteData,
+              securityConfig: {
+                ...(localDb.securityConfig || {}),
+                ...(remoteData.securityConfig || {}),
+                gasWebAppUrl: (remoteData.securityConfig && remoteData.securityConfig.gasWebAppUrl) || DEFAULT_GAS_WEB_APP_URL
+              }
+            };
+            normalizeSisaOktoberMigration(merged);
+            reconcileAutomaticKasEntries(merged);
+            localStorage.setItem(getActiveStorageKey(), JSON.stringify(merged));
+            syncTopbarControls();
+            renderAllViews();
+            if (el('cloudSyncChip')) {
+              el('cloudSyncChip').className = 'chip chip-green';
+              el('cloudSyncChip').innerHTML = '&#9729;&#65039; Firebase RTDB Tersinkron';
+            }
+            if (showFeedback) showToast('Data berhasil disinkronkan dengan Firebase Realtime Database.');
+          } else {
+            pushToFirebaseRealtime(loadDB());
+            if (showFeedback) showToast('Data lokal dikirim ke Firebase Realtime Database.');
+          }
+        })
+        .catch(() => {
+          if (showFeedback) showToast('Tidak dapat menghubungi Firebase RTDB saat ini.', true);
+        });
     }
 
     /* Otomatis pindahkan peminjam dengan sisa tenor = 0 ke Data Peminjam Lunas */
@@ -1862,8 +1972,8 @@
 
     function saveFileToGoogleDrive(fileName, contentString, mimeType, isBase64, callback) {
       const db = loadDB();
-      const gasUrl = (db.securityConfig && db.securityConfig.gasWebAppUrl) || '';
-      const folderId = (db.securityConfig && db.securityConfig.driveSchedule && db.securityConfig.driveSchedule.folderId) || '1Q9_6wrEIzjrI1KizWrTyDHlunrAbtlrO';
+      const gasUrl = ((db.securityConfig && db.securityConfig.gasWebAppUrl) || DEFAULT_GAS_WEB_APP_URL).trim();
+      const folderId = ((db.securityConfig && db.securityConfig.driveSchedule && db.securityConfig.driveSchedule.folderId) || DEFAULT_DRIVE_FOLDER_ID).trim();
 
       if (CloudStorageBridge.isGas()) {
         google.script.run
@@ -1883,13 +1993,16 @@
             content: contentString,
             mimeType,
             isBase64,
-            folderId
+            folderId,
+            folderUrl: DEFAULT_DRIVE_FOLDER_URL
           })
         })
-          .then((r) => r.json())
-          .then((res) => {
-            showToast(`Backup tersimpan ke Google Drive: ${fileName}`);
-            if (callback) callback(true, res);
+          .then((r) => r.text())
+          .then((txt) => {
+            let parsed = null;
+            try { parsed = JSON.parse(txt); } catch (e) { parsed = { ok: true, folderName: 'BACKUP_USP_PGRI_KLAMPIS' }; }
+            showToast(`Backup dikirim ke Google Drive (Folder ID: ${folderId}): ${fileName}`);
+            if (callback) callback(true, parsed);
           })
           .catch(() => {
             if (callback) callback(false, null);
@@ -1907,6 +2020,213 @@
       a.download = fileName;
       a.click();
       URL.revokeObjectURL(url);
+    }
+
+    function refreshDriveScheduleUi() {
+      const db = loadDB();
+      const sched = (db.securityConfig && db.securityConfig.driveSchedule) || {};
+      const freq = sched.frequency || 'OFF';
+      const hour = Number(sched.hour) || 22;
+      const folderId = sched.folderId || DEFAULT_DRIVE_FOLDER_ID;
+      const lastRun = sched.lastRun || 'Belum pernah dijalankan';
+
+      if (el('driveBackupFreqSelect')) el('driveBackupFreqSelect').value = freq;
+      if (el('driveBackupHourSelect')) el('driveBackupHourSelect').value = String(hour);
+      if (el('driveTargetFolderIdInput')) el('driveTargetFolderIdInput').value = folderId;
+      if (el('driveAutoBackupLastRun')) el('driveAutoBackupLastRun').value = lastRun;
+      if (el('gdriveStatFolderId')) el('gdriveStatFolderId').textContent = `ID: ${folderId}`;
+      if (el('gdriveStatLastRun')) el('gdriveStatLastRun').textContent = lastRun;
+
+      const isActive = freq !== 'OFF' && Boolean(sched.active);
+      if (el('gdriveStatStatus')) {
+        el('gdriveStatStatus').textContent = isActive
+          ? (freq === 'DAILY' ? `Aktif • Harian (${String(hour).padStart(2, '0')}:00 WIB)` : `Aktif • Mingguan (${String(hour).padStart(2, '0')}:00 WIB)`)
+          : 'Nonaktif / Manual';
+      }
+      if (el('autoDriveScheduleBadge')) {
+        el('autoDriveScheduleBadge').className = 'badge ' + (isActive ? 'badge-success' : 'badge-warning');
+        el('autoDriveScheduleBadge').textContent = isActive
+          ? `Status Trigger: Aktif (${freq === 'DAILY' ? 'Harian' : 'Mingguan'} • ${String(hour).padStart(2, '0')}:00 WIB)`
+          : 'Status Trigger: Nonaktif / Belum Dipasang';
+      }
+    }
+
+    function saveDriveAutoBackupSchedule() {
+      const db = loadDB();
+      const frequency = el('driveBackupFreqSelect')?.value || 'OFF';
+      const hour = Number(el('driveBackupHourSelect')?.value) || 22;
+      const folderId = (el('driveTargetFolderIdInput')?.value || DEFAULT_DRIVE_FOLDER_ID).trim();
+
+      db.securityConfig.driveSchedule = {
+        ...(db.securityConfig.driveSchedule || {}),
+        frequency,
+        hour,
+        folderId,
+        active: frequency !== 'OFF'
+      };
+      saveDB(db);
+      refreshDriveScheduleUi();
+
+      if (CloudStorageBridge.isGas() && typeof google.script.run.configureAutoBackupTrigger === 'function') {
+        google.script.run
+          .withSuccessHandler((res) => {
+            showToast((res && res.message) || 'Jadwal Auto-Backup Google Drive disimpan.');
+          })
+          .withFailureHandler(() => {
+            showToast('Jadwal disimpan secara lokal. Periksa izin trigger GAS.', true);
+          })
+          .configureAutoBackupTrigger(frequency, hour, folderId);
+      } else {
+        showToast(`Jadwal Auto-Backup (${frequency}) untuk Folder ID ${folderId} berhasil disimpan.`);
+      }
+    }
+
+    function triggerTestAutoBackupDrive() {
+      const db = loadDB();
+      const folderId = (el('driveTargetFolderIdInput')?.value || db.securityConfig?.driveSchedule?.folderId || DEFAULT_DRIVE_FOLDER_ID).trim();
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+      const fileName = `AutoBackup_USP_Klampis_${currentBookYear}_${stamp}.json`;
+      const jsonStr = JSON.stringify(db, null, 2);
+      const nowStr = new Date().toLocaleDateString('id-ID') + ' ' + new Date().toTimeString().slice(0, 5) + ' WIB';
+
+      db.securityConfig.driveSchedule = {
+        ...(db.securityConfig.driveSchedule || {}),
+        folderId,
+        lastRun: nowStr
+      };
+      saveDB(db);
+      saveLocalBackupSnapshot(fileName, `AutoBackup -> GDrive (${folderId})`, db);
+      refreshDriveScheduleUi();
+
+      const sent = saveFileToGoogleDrive(fileName, jsonStr, 'application/json', false, (ok, res) => {
+        if (ok) {
+          saveLocalBackupSnapshot(fileName, `Google Drive (${(res && res.folderName) || folderId})`, db);
+          refreshDriveBackupHistory(false);
+          showToast(`Auto-Backup ${fileName} tersimpan ke Google Drive!`);
+        } else {
+          refreshDriveBackupHistory(false);
+          showToast(`Snapshot ${fileName} tersimpan di riwayat lokal (cek koneksi GAS untuk upload langsung ke Drive).`);
+        }
+      });
+
+      if (!sent) {
+        refreshDriveBackupHistory(false);
+        showToast(`Snapshot ${fileName} dibuat.`);
+      }
+    }
+
+    function refreshDriveBackupHistory(showMsg = false) {
+      const db = loadDB();
+      const folderId = (el('driveTargetFolderIdInput')?.value || db.securityConfig?.driveSchedule?.folderId || DEFAULT_DRIVE_FOLDER_ID).trim();
+
+      const applyList = (list) => {
+        cachedDriveBackups = list || [];
+        if (el('gdriveStatCount')) el('gdriveStatCount').textContent = `${cachedDriveBackups.length} File`;
+        if (el('driveBackupListSub')) {
+          el('driveBackupListSub').textContent = `Daftar titik pemulihan pada folder Google Drive ID: ${folderId}`;
+        }
+        if (!el('driveBackupHistoryBody')) return;
+        el('driveBackupHistoryBody').innerHTML = cachedDriveBackups.length
+          ? cachedDriveBackups.map((item, i) => `
+              <tr>
+                <td><strong>${item.name}</strong></td>
+                <td class="tabular">${item.createdAt || '-'}</td>
+                <td><span class="badge badge-info">${item.source || 'Lokal / Drive'}</span> <span style="font-size:11px;color:#64748b">${item.sizeKb || ''}</span></td>
+                <td>${item.summary || '-'}</td>
+                <td style="display:flex;gap:6px;flex-wrap:wrap">
+                  ${item.url ? `<a href="${item.url}" target="_blank" rel="noopener" class="btn btn-sm">Buka</a>` : ''}
+                  <button type="button" class="btn btn-primary btn-sm" onclick="restoreDriveBackupItem(${i})">Restore</button>
+                </td>
+              </tr>
+            `).join('')
+          : '<tr><td colspan="5" class="empty-cell">Belum ada riwayat file backup. Klik "Backup ke GDrive Sekarang" untuk membuat titik backup pertama.</td></tr>';
+      };
+
+      const localSnaps = getLocalBackupSnapshots();
+
+      if (CloudStorageBridge.isGas() && typeof google.script.run.listDriveBackups === 'function') {
+        google.script.run
+          .withSuccessHandler((files) => {
+            const mapped = (files || []).map((f) => ({
+              name: f.name,
+              createdAt: f.createdAt,
+              source: 'Google Drive',
+              sizeKb: f.sizeKb || '',
+              summary: `File ID: ${f.id || '-'}`,
+              url: f.url || DEFAULT_DRIVE_FOLDER_URL,
+              driveFileId: f.id
+            }));
+            const combined = [...mapped, ...localSnaps];
+            applyList(combined);
+            if (showMsg) showToast(`Riwayat Google Drive diperbarui (${combined.length} file).`);
+          })
+          .withFailureHandler(() => {
+            applyList(localSnaps);
+            if (showMsg) showToast('Menampilkan riwayat backup tersimpan di perangkat ini.');
+          })
+          .listDriveBackups(folderId);
+        return;
+      }
+
+      applyList(localSnaps);
+      if (showMsg) showToast(`Riwayat backup diperbarui (${localSnaps.length} file).`);
+    }
+
+    function restoreDriveBackupItem(index) {
+      const item = cachedDriveBackups[index];
+      if (!item) return;
+      openConfirmDialog('Restore Database', `Pulihkan data dari file backup "${item.name}"? Data aktif saat ini akan ditimpa.`, () => {
+        if (item.payload && Array.isArray(item.payload.members)) {
+          saveDB(item.payload);
+          syncTopbarControls();
+          renderAllViews();
+          showToast(`Database berhasil dipulihkan dari ${item.name}.`);
+          return;
+        }
+        if (item.driveFileId && CloudStorageBridge.isGas() && typeof google.script.run.readDriveBackupContent === 'function') {
+          google.script.run
+            .withSuccessHandler((jsonText) => {
+              try {
+                const parsed = JSON.parse(jsonText);
+                saveDB(parsed);
+                syncTopbarControls();
+                renderAllViews();
+                showToast(`Database berhasil di-restore dari Google Drive (${item.name}).`);
+              } catch (e) {
+                showToast('Format file backup di Google Drive tidak valid.', true);
+              }
+            })
+            .withFailureHandler(() => showToast('Gagal membaca file dari Google Drive.', true))
+            .readDriveBackupContent(item.driveFileId);
+        } else {
+          showToast('File ini tidak memiliki salinan payload lokal untuk di-restore langsung.', true);
+        }
+      });
+    }
+
+    function restoreFromJsonFile(e) {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const parsed = JSON.parse(ev.target.result);
+          if (!parsed || !Array.isArray(parsed.members)) {
+            showToast('File JSON tidak sesuai struktur database USP-PGRI.', true);
+            return;
+          }
+          openConfirmDialog('Restore File JSON', `Terapkan data dari "${file.name}" ke Tahun Buku ${currentBookYear}?`, () => {
+            saveDB(parsed);
+            syncTopbarControls();
+            renderAllViews();
+            showToast(`Berhasil me-restore data dari ${file.name}.`);
+          });
+        } catch (err) {
+          showToast('Gagal memproses file JSON.', true);
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
     }
 
     /* Navigation & Sidebar */
@@ -2021,7 +2341,7 @@
       }
 
       if (el('gasWebAppUrlInput') && db.securityConfig) {
-        el('gasWebAppUrlInput').value = db.securityConfig.gasWebAppUrl || '';
+        el('gasWebAppUrlInput').value = db.securityConfig.gasWebAppUrl || DEFAULT_GAS_WEB_APP_URL;
       }
     }
 
@@ -2030,7 +2350,6 @@
       const db = loadDB();
       const activeMonthLabel = getBookMonthLabelWithYear(activeMonthIndex);
 
-      // Hitung Simpanan
       let totalInitSimpanan = 0;
       let totalSwTahunIni = 0;
       db.members.forEach((m) => {
@@ -2040,7 +2359,6 @@
       });
       const totalSemuaSimpanan = totalInitSimpanan + totalSwTahunIni;
 
-      // Hitung Uang Dipinjamkan Pada Bulan Aktif
       let totalSisaLoanBaru = 0;
       db.loans.forEach((ln) => {
         totalSisaLoanBaru += getLoanBalanceAtMonth(ln, activeMonthIndex).sisa;
@@ -2052,7 +2370,6 @@
       });
       const totalSemuaDipinjamkan = totalSisaLoanBaru + totalSisaOktBulanAktif;
 
-      // Hitung Buku Kas
       let kasMasuk = 0;
       let kasKeluar = 0;
       db.kasEntries.forEach((k) => {
@@ -2061,7 +2378,6 @@
       });
       const saldoKasAkhir = (Number(db.saldoAwalKas) || 0) + kasMasuk - kasKeluar;
 
-      // Update Dashboard
       el('dashHeroSub').textContent = `Tahun Buku ${currentBookYear} • Posisi Bulan Aktif: ${activeMonthLabel}`;
       el('dashTotalSimpanan').textContent = formatRp(totalSemuaSimpanan);
       el('dashSimpananSub').textContent = `Saldo Awal ${formatRp(totalInitSimpanan)} + SW ${formatRp(totalSwTahunIni)}`;
@@ -2099,21 +2415,208 @@
       e.preventDefault();
       const db = loadDB();
       const no = el('memberNoInput').value.trim();
+      const nip = el('memberNipInput').value.trim() || '-';
       const name = el('memberNameInput').value.trim();
       const unit = el('memberUnitInput').value.trim() || '-';
+      const phone = el('memberPhoneInput').value.trim() || '-';
+      const tarifSw = Number(el('memberTarifSwInput').value) || Number(db.swDefaultRate) || 50000;
+      const status = el('memberStatusInput').value || 'Aktif';
       const initialSimpanan = Number(el('memberInitSaveInput').value) || 0;
       db.members.push({
         id: 'M-' + Date.now(),
         no,
+        nip,
         name,
         unit,
+        phone,
+        tarifSw,
+        status,
         initialSimpanan,
         swMonthly: {}
       });
       saveDB(db);
       e.target.reset();
+      el('memberTarifSwInput').value = db.swDefaultRate || 50000;
       renderAllViews();
       showToast(`Anggota ${name} berhasil ditambahkan.`);
+    }
+
+    function renderMembersTable(db = loadDB()) {
+      const q = (el('memberSearchInput')?.value || '').toLowerCase();
+      const filtered = db.members.filter((m) =>
+        (m.name || '').toLowerCase().includes(q) ||
+        (m.no || '').toLowerCase().includes(q) ||
+        (m.nip || '').toLowerCase().includes(q) ||
+        (m.unit || '').toLowerCase().includes(q)
+      );
+      el('membersTableBody').innerHTML = filtered.length
+        ? filtered.map((m, idx) => {
+            const swSum = Object.values(m.swMonthly || {}).reduce((s, v) => s + (Number(v) || 0), 0);
+            const tot = (Number(m.initialSimpanan) || 0) + swSum;
+            const tarifSw = Number(m.tarifSw) || Number(db.swDefaultRate) || 50000;
+            const statusStr = m.status || 'Aktif';
+            const isAktif = statusStr.toLowerCase() === 'aktif';
+            return `
+              <tr>
+                <td>${idx + 1}</td>
+                <td><strong>${m.no}</strong></td>
+                <td class="tabular">${m.nip || '-'}</td>
+                <td><strong>${m.name}</strong></td>
+                <td>${m.unit || '-'}</td>
+                <td class="tabular">${m.phone || '-'}</td>
+                <td class="tabular text-blue">${formatRp(tarifSw)}</td>
+                <td><span class="badge ${isAktif ? 'badge-success' : 'badge-danger'}">${statusStr}</span></td>
+                <td class="tabular"><strong>${formatRp(tot)}</strong></td>
+                <td><button type="button" class="btn btn-danger-soft btn-sm" onclick="deleteMember('${m.id}')">Hapus</button></td>
+              </tr>
+            `;
+          }).join('')
+        : '<tr><td colspan="10" class="empty-cell">Tidak ada data anggota ditemukan.</td></tr>';
+    }
+
+    function deleteMember(id) {
+      openConfirmDialog('Hapus Anggota', 'Hapus data anggota ini dari daftar?', () => {
+        const db = loadDB();
+        db.members = db.members.filter((m) => m.id !== id);
+        saveDB(db);
+        renderAllViews();
+        showToast('Data anggota dihapus.');
+      });
+    }
+
+    function downloadMembersTemplate() {
+      const templateRows = [
+        {
+          'No. Anggota': 'A-005',
+          'NIP': '198205122006041008',
+          'Nama Lengkap': 'CONTOH NAMA ANGGOTA, S.Pd',
+          'Unit Kerja': 'SDN Klampis 1',
+          'No. HP': '081234567890',
+          'Tarif SW': 50000,
+          'Status': 'Aktif'
+        }
+      ];
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(templateRows), 'Template_Data_Anggota');
+      XLSX.writeFile(wb, 'Template_Import_Data_Anggota_USP_Klampis.xlsx');
+      showToast('Template Excel Data Anggota berhasil diunduh.');
+    }
+
+    function importMembersExcel(e) {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const wb = XLSX.read(ev.target.result, { type: 'binary' });
+          const sheet = wb.Sheets[wb.SheetNames[0]];
+          const rows = XLSX.utils.sheet_to_json(sheet, { defval: '' });
+          if (!rows.length) {
+            showToast('File Excel kosong atau tidak terbaca.', true);
+            return;
+          }
+
+          const db = loadDB();
+          let addedCount = 0;
+          let updatedCount = 0;
+
+          rows.forEach((rawRow, idx) => {
+            const norm = {};
+            Object.keys(rawRow).forEach((k) => {
+              norm[k.trim().toLowerCase().replace(/\s+/g, ' ')] = rawRow[k];
+            });
+
+            const noAnggota = String(norm['no. anggota'] || norm['no anggota'] || norm['no'] || '').trim();
+            const nip = String(norm['nip'] || '').trim() || '-';
+            const namaLengkap = String(norm['nama lengkap'] || norm['nama'] || norm['nama anggota'] || '').trim();
+            const unitKerja = String(norm['unit kerja'] || norm['unit'] || '').trim() || '-';
+            const noHp = String(norm['no. hp'] || norm['no hp'] || norm['hp'] || norm['telepon'] || '').trim() || '-';
+            const rawTarif = String(norm['tarif sw'] || norm['tarif'] || '').replace(/[^\d]/g, '');
+            const tarifSw = rawTarif ? Number(rawTarif) : (Number(db.swDefaultRate) || 50000);
+            const status = String(norm['status'] || 'Aktif').trim() || 'Aktif';
+
+            if (!namaLengkap) return;
+
+            const existing = db.members.find(
+              (m) => (noAnggota && m.no.toLowerCase() === noAnggota.toLowerCase()) ||
+                     (m.name.toLowerCase() === namaLengkap.toLowerCase())
+            );
+
+            if (existing) {
+              if (noAnggota) existing.no = noAnggota;
+              if (nip !== '-') existing.nip = nip;
+              existing.name = namaLengkap;
+              existing.unit = unitKerja;
+              existing.phone = noHp;
+              existing.tarifSw = tarifSw;
+              existing.status = status;
+              updatedCount++;
+            } else {
+              db.members.push({
+                id: `M-IMP-${Date.now()}-${idx}`,
+                no: noAnggota || `A-${String(db.members.length + 1).padStart(3, '0')}`,
+                nip,
+                name: namaLengkap,
+                unit: unitKerja,
+                phone: noHp,
+                tarifSw,
+                status,
+                initialSimpanan: 0,
+                swMonthly: {}
+              });
+              addedCount++;
+            }
+          });
+
+          saveDB(db);
+          renderAllViews();
+          showToast(`Import selesai: ${addedCount} anggota baru ditambahkan, ${updatedCount} diperbarui.`);
+        } catch (err) {
+          showToast('Gagal memproses file Excel Data Anggota.', true);
+        }
+      };
+      reader.readAsBinaryString(file);
+      e.target.value = '';
+    }
+
+    /* Module: Simpanan Wajib (SW) */
+    function updateSwRate(val) {
+      const db = loadDB();
+      db.swDefaultRate = Math.max(0, Number(val) || 0);
+      saveDB(db);
+      showToast(`Tarif default SW diperbarui ke ${formatRp(db.swDefaultRate)}`);
+    }
+
+    function toggleSwPayment(memberId) {
+      const db = loadDB();
+      const m = db.members.find((x) => x.id === memberId);
+      if (!m) return;
+      if (!m.swMonthly) m.swMonthly = {};
+      const cur = Number(m.swMonthly[activeMonthIndex]) || 0;
+      if (cur > 0) {
+        delete m.swMonthly[activeMonthIndex];
+        showToast(`Setoran SW ${m.name} bulan ${BOOK_MONTHS[activeMonthIndex]} dibatalkan & dihapus dari Buku Kas.`);
+      } else {
+        m.swMonthly[activeMonthIndex] = Number(m.tarifSw) || Number(db.swDefaultRate) || 50000;
+        showToast(`SW ${m.name} (${formatRp(m.swMonthly[activeMonthIndex])}) otomatis masuk Buku Kas!`);
+      }
+      saveDB(db);
+      renderAllViews();
+    }
+
+    function payAllMembersSwCurrentMonth() {
+      const db = loadDB();
+      const defaultRate = Number(db.swDefaultRate) || 50000;
+      db.members.forEach((m) => {
+        if ((m.status || 'Aktif').toLowerCase() !== 'aktif') return;
+        if (!m.swMonthly) m.swMonthly = {};
+        if (!m.swMonthly[activeMonthIndex]) {
+          m.swMonthly[activeMonthIndex] = Number(m.tarifSw) || defaultRate;
+        }
+      });
+      saveDB(db);
+      renderAllViews();
+      showToast(`Semua setoran SW anggota aktif bulan ${BOOK_MONTHS[activeMonthIndex]} otomatis masuk Buku Kas Umum.`);
     }
 
     function renderMembersTable(db = loadDB()) {
@@ -2291,7 +2794,6 @@
       el('asetTotalKekayaan').textContent = formatRp(summary.saldoKasAkhir + summary.totalSemuaDipinjamkan);
       el('asetPinjamTableTitle').textContent = `Rincian 2: Semua Jumlah Uang yang Dipinjamkan Anggota (${monthLabel})`;
 
-      // Rincian 1: Semua Simpanan
       el('asetSimpananBody').innerHTML = db.members.length
         ? db.members.map((m, i) => {
             const swSum = Object.values(m.swMonthly || {}).reduce((s, v) => s + (Number(v) || 0), 0);
@@ -2309,7 +2811,6 @@
           }).join('')
         : '<tr><td colspan="6" class="empty-cell">Belum ada data simpanan anggota.</td></tr>';
 
-      // Rincian 2: Semua Pinjaman (Pinjaman Baru + Sisa Pinjaman Oktober) pada Bulan Aktif
       const combinedBorrowers = [];
       db.loans.forEach((ln) => {
         const bal = getLoanBalanceAtMonth(ln, activeMonthIndex);
@@ -2647,7 +3148,7 @@
     /* Module: Laporan & Auto Backup Google Drive */
     function saveGasWebAppUrl() {
       const db = loadDB();
-      db.securityConfig.gasWebAppUrl = (el('gasWebAppUrlInput')?.value || '').trim();
+      db.securityConfig.gasWebAppUrl = (el('gasWebAppUrlInput')?.value || DEFAULT_GAS_WEB_APP_URL).trim();
       saveDB(db);
       showToast('URL Web App Google Apps Script disimpan.');
     }
@@ -2655,282 +3156,47 @@
     function downloadFullJsonBackup() {
       const db = loadDB();
       const stamp = new Date().toISOString().slice(0, 10);
-      const fileName = `Backup_USP_PGRI_Klampis_${currentBookYear}_${stamp}.json`;
-      downloadLocalJsonFile(fileName, JSON.stringify(db, null, 2));
-      saveLocalBackupSnapshot(fileName, 'Download Lokal JSON', db);
-      showToast(`Backup JSON ${fileName} berhasil diunduh.`);
-    }
+      const fileName = `Backup_Manual_USP_PGRI_Klampis_${currentBookYear}_${stamp}.json`;
+      const jsonStr = JSON.stringify(db, null, 2);
+      const folderId = (db.securityConfig?.driveSchedule?.folderId) || DEFAULT_DRIVE_FOLDER_ID;
 
-    function restoreFromJsonFile(e) {
-      const file = e.target.files && e.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        try {
-          const parsed = JSON.parse(String(reader.result || '{}'));
-          openConfirmDialog('Restore Database JSON', `Timpa database aktif dengan isi file "${file.name}"?`, () => {
-            saveDB(parsed);
-            syncTopbarControls();
-            renderAllViews();
-            showToast('Database berhasil dipulihkan dari file JSON.');
-          });
-        } catch (err) {
-          showToast('Format file JSON tidak valid.', true);
+      downloadLocalJsonFile(fileName, jsonStr);
+      saveLocalBackupSnapshot(fileName, `Backup Manual -> GDrive (${folderId})`, db);
+
+      saveFileToGoogleDrive(fileName, jsonStr, 'application/json', false, (ok, res) => {
+        if (ok) {
+          saveLocalBackupSnapshot(fileName, `Google Drive (${(res && res.folderName) || folderId})`, db);
+          refreshDriveBackupHistory(false);
+          showToast(`Backup manual ${fileName} berhasil dikirim ke Google Drive & diunduh.`);
+        } else {
+          refreshDriveBackupHistory(false);
+          showToast(`Backup manual ${fileName} diunduh & dicatat. (Pastikan deployment GAS mengizinkan akses POST publik).`);
         }
-      };
-      reader.readAsText(file);
-    }
-
-    function renderDriveScheduleState(sched, lastRunText) {
-      const badge = el('autoDriveScheduleBadge');
-      const freqSel = el('driveBackupFreqSelect');
-      const hourSel = el('driveBackupHourSelect');
-      const folderInp = el('driveTargetFolderIdInput');
-      const lastInput = el('driveAutoBackupLastRun');
-
-      if (freqSel && sched && sched.frequency) freqSel.value = sched.frequency;
-      if (hourSel && sched && sched.hour !== undefined) hourSel.value = String(sched.hour);
-      if (folderInp && sched && sched.folderId) folderInp.value = sched.folderId;
-      if (lastInput && lastRunText) lastInput.value = lastRunText;
-      if (el('gdriveStatLastRun') && lastRunText) el('gdriveStatLastRun').textContent = lastRunText.split(' (')[0];
-      if (el('gdriveStatFolderId') && sched && sched.folderId) el('gdriveStatFolderId').textContent = `ID: ${sched.folderId}`;
-
-      if (!badge) return;
-      if (sched && sched.active && sched.frequency !== 'OFF') {
-        const freqLabel = sched.frequency === 'WEEKLY' ? 'Mingguan (Tiap Minggu)' : 'Harian (Tiap Hari)';
-        const jamStr = String(sched.hour ?? 22).padStart(2, '0') + ':00 WIB';
-        badge.className = 'badge badge-success';
-        badge.textContent = `Aktif • ${freqLabel} Pukul ${jamStr}`;
-        if (el('gdriveStatStatus')) el('gdriveStatStatus').textContent = `Aktif (${freqLabel.split(' ')[0]})`;
-        if (el('gdriveStatSub')) el('gdriveStatSub').textContent = `Otomatis setiap pukul ${jamStr}`;
-      } else {
-        badge.className = 'badge badge-warning';
-        badge.textContent = 'Status Trigger: Nonaktif / Belum Dipasang';
-        if (el('gdriveStatStatus')) el('gdriveStatStatus').textContent = 'Nonaktif (Manual)';
-        if (el('gdriveStatSub')) el('gdriveStatSub').textContent = 'Pilih Harian/Mingguan lalu klik Simpan';
-      }
+      });
     }
 
     function openDriveFolderExternal() {
-      const folderId = (el('driveTargetFolderIdInput')?.value || '1Q9_6wrEIzjrI1KizWrTyDHlunrAbtlrO').trim();
-      window.open(folderId ? `https://drive.google.com/drive/folders/${encodeURIComponent(folderId)}` : 'https://drive.google.com/drive/my-drive', '_blank', 'noopener');
-    }
-
-    function refreshDriveScheduleUi() {
-      const db = loadDB();
-      const localSched = db.securityConfig.driveSchedule;
-      renderDriveScheduleState(localSched, localSched.lastRun);
-
-      if (CloudStorageBridge.isGas()) {
-        google.script.run
-          .withSuccessHandler((res) => {
-            if (res && res.ok) {
-              const latestDb = loadDB();
-              latestDb.securityConfig.driveSchedule = { ...res.schedule, lastRun: res.lastRun };
-              localStorage.setItem(getActiveStorageKey(), JSON.stringify(latestDb));
-              renderDriveScheduleState(res.schedule, res.lastRun);
-            }
-          })
-          .getAutoBackupScheduleStatus();
-      }
-    }
-
-    function saveDriveAutoBackupSchedule() {
-      const frequency = el('driveBackupFreqSelect').value;
-      const hour = Number(el('driveBackupHourSelect').value || 22);
-      const folderId = (el('driveTargetFolderIdInput')?.value || '1Q9_6wrEIzjrI1KizWrTyDHlunrAbtlrO').trim();
-      const isActive = frequency !== 'OFF';
-      const freqText = frequency === 'WEEKLY' ? 'Mingguan (Setiap Minggu)' : frequency === 'DAILY' ? 'Harian (Setiap Hari)' : 'Nonaktif';
-
-      if (CloudStorageBridge.isGas()) {
-        showToast('Memasang Time-Driven Trigger di Google Apps Script...');
-        google.script.run
-          .withSuccessHandler((res) => {
-            const db = loadDB();
-            db.securityConfig.driveSchedule = {
-              frequency,
-              hour,
-              folderId,
-              active: Boolean(res && res.active),
-              lastRun: db.securityConfig.driveSchedule.lastRun || 'Menunggu jadwal berikutnya'
-            };
-            saveDB(db);
-            renderDriveScheduleState(db.securityConfig.driveSchedule, db.securityConfig.driveSchedule.lastRun);
-            showToast(isActive ? `Jadwal Auto-Backup Drive aktif (${freqText}, ${String(hour).padStart(2, '0')}:00 WIB).` : 'Jadwal Auto-Backup Drive dinonaktifkan.');
-          })
-          .withFailureHandler((err) => {
-            showToast('Gagal memasang trigger Apps Script: ' + (err.message || err), true);
-          })
-          .setupAutoBackupTrigger(frequency, hour, folderId);
-        return;
-      }
-
-      const db = loadDB();
-      db.securityConfig.driveSchedule = {
-        frequency,
-        hour,
-        folderId,
-        active: isActive,
-        lastRun: db.securityConfig.driveSchedule.lastRun || 'Tersimpan (Aktif otomatis setelah Deploy Apps Script)'
-      };
-      saveDB(db);
-      renderDriveScheduleState(db.securityConfig.driveSchedule, db.securityConfig.driveSchedule.lastRun);
-      showToast(isActive ? `Jadwal ${freqText} (${String(hour).padStart(2, '0')}:00 WIB) disimpan.` : 'Jadwal Auto-Backup dinonaktifkan.');
-    }
-
-    function triggerTestAutoBackupDrive() {
-      const now = new Date();
-      const pad = (n) => String(n).padStart(2, '0');
-      const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}`;
-      const fileName = `AutoBackup_USP_PGRI_Cab_Klampis_${stamp}.json`;
-      const folderId = (el('driveTargetFolderIdInput')?.value || '1Q9_6wrEIzjrI1KizWrTyDHlunrAbtlrO').trim();
-
-      if (CloudStorageBridge.isGas()) {
-        showToast('Menjalankan Auto-Backup ke Google Drive sekarang...');
-        google.script.run
-          .withSuccessHandler((res) => {
-            if (!res || !res.ok) {
-              showToast((res && res.message) || 'Gagal menjalankan auto-backup.', true);
-              return;
-            }
-            const db = loadDB();
-            db.securityConfig.driveSchedule.lastRun = res.runLog;
-            saveDB(db);
-            renderDriveScheduleState(db.securityConfig.driveSchedule, res.runLog);
-            refreshDriveBackupHistory(false);
-            showToast(`Berhasil! Tersimpan di folder "${res.folderName}" sebagai ${res.fileName}`);
-          })
-          .withFailureHandler((err) => {
-            showToast('Gagal menjalankan Auto-Backup Drive: ' + (err.message || err), true);
-          })
-          .runScheduledAutoBackup();
-        return;
-      }
-
-      const curDb = loadDB();
-      const jsonStr = JSON.stringify(curDb, null, 2);
-      const runLog = `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())} WIB (${fileName})`;
-
-      const startedRemote = saveFileToGoogleDrive(fileName, jsonStr, 'application/json', false, (ok, res) => {
-        const db = loadDB();
-        db.securityConfig.driveSchedule.lastRun = runLog;
-        if (ok) {
-          saveLocalBackupSnapshot(fileName, `Google Drive (${(res && res.folderName) || 'BACKUP_USP_PGRI_KLAMPIS'})`, curDb);
-        } else {
-          downloadLocalJsonFile(fileName, jsonStr);
-          saveLocalBackupSnapshot(fileName, 'Backup Lokal JSON', curDb);
-        }
-        saveDB(db);
-        renderDriveScheduleState(db.securityConfig.driveSchedule, runLog);
-        refreshDriveBackupHistory(false);
-      });
-
-      if (!startedRemote) {
-        downloadLocalJsonFile(fileName, jsonStr);
-        saveLocalBackupSnapshot(fileName, 'Backup Lokal JSON', curDb);
-        const db = loadDB();
-        db.securityConfig.driveSchedule.lastRun = runLog;
-        saveDB(db);
-        renderDriveScheduleState(db.securityConfig.driveSchedule, runLog);
-        refreshDriveBackupHistory(false);
-        showToast(`Backup tersimpan (${fileName}). Isi URL Web App GAS atau buka lewat Apps Script untuk langsung ke Google Drive.`);
-      }
-    }
-
-    function renderDriveBackupHistoryRows(rows, isCloudMode) {
-      const tbody = el('driveBackupHistoryBody');
-      if (el('gdriveStatCount')) el('gdriveStatCount').textContent = `${(rows || []).length} File`;
-      if (!tbody) return;
-      if (!rows || !rows.length) {
-        tbody.innerHTML = '<tr><td colspan="5" class="empty-cell">Belum ada titik pemulihan backup JSON. Klik "+ Buat Titik Backup Baru" untuk menyimpan snapshot pertama ke Google Drive.</td></tr>';
-        return;
-      }
-      tbody.innerHTML = rows.map((r, idx) => `
-        <tr>
-          <td><strong>${r.name}</strong></td>
-          <td class="tabular">${r.createdAt}</td>
-          <td><span class="badge ${isCloudMode ? 'badge-success' : 'badge-info'}">${r.source || (isCloudMode ? 'Google Drive' : 'Snapshot Lokal')}</span> (${r.sizeKb || '-'})</td>
-          <td>${r.summary || 'Database Lengkap JSON'}</td>
-          <td>
-            <div style="display:flex;gap:6px;flex-wrap:wrap">
-              ${r.url ? `<a href="${r.url}" target="_blank" rel="noopener" class="btn btn-sm">Buka File</a>` : ''}
-              <button type="button" class="btn btn-primary btn-sm" onclick="restoreFromBackupHistoryItem('${isCloudMode ? 'CLOUD' : 'LOCAL'}', ${idx})">&#8634; Restore</button>
-            </div>
-          </td>
-        </tr>
-      `).join('');
-    }
-
-    function refreshDriveBackupHistory(showFeedback = false) {
-      const sub = el('driveBackupListSub');
-      const customFolderId = (el('driveTargetFolderIdInput')?.value || '').trim();
-      if (CloudStorageBridge.isGas()) {
-        if (sub) sub.textContent = 'Terhubung langsung ke folder Google Drive: BACKUP_USP_PGRI_KLAMPIS';
-        google.script.run
-          .withSuccessHandler((res) => {
-            if (res && res.ok) {
-              cachedDriveBackups = res.files || [];
-              if (el('gdriveStatFolder') && res.folderName) el('gdriveStatFolder').textContent = res.folderName;
-              renderDriveBackupHistoryRows(cachedDriveBackups, true);
-              if (showFeedback) showToast(`Berhasil memuat ${cachedDriveBackups.length} file backup dari Google Drive.`);
-            }
-          })
-          .withFailureHandler((err) => {
-            if (showFeedback) showToast('Gagal memuat daftar Drive: ' + (err.message || err), true);
-          })
-          .listDriveBackups(customFolderId);
-        return;
-      }
-
-      if (sub) sub.textContent = 'Riwayat titik pemulihan lokal & sinkronisasi Google Drive (otomatis membaca folder Drive saat dibuka lewat Apps Script).';
-      const localSnaps = getLocalBackupSnapshots();
-      renderDriveBackupHistoryRows(localSnaps, false);
-      if (showFeedback) showToast(`Memuat ${localSnaps.length} titik pemulihan tersimpan.`);
-    }
-
-    function restoreFromBackupHistoryItem(mode, idx) {
-      if (mode === 'CLOUD') {
-        const item = cachedDriveBackups[idx];
-        if (!item) return;
-        openConfirmDialog('Restore dari Google Drive', `Pulihkan database dari file "${item.name}"?`, () => {
-          google.script.run
-            .withSuccessHandler((res) => {
-              if (res && res.ok && res.data) {
-                saveDB(res.data);
-                syncTopbarControls();
-                renderAllViews();
-                showToast(`Database dipulihkan dari ${item.name}`);
-              }
-            })
-            .restoreDriveBackup(item.id);
-        });
-        return;
-      }
-
-      const snaps = getLocalBackupSnapshots();
-      const item = snaps[idx];
-      if (!item || !item.payload) return;
-      openConfirmDialog('Restore Titik Pemulihan', `Pulihkan database dari "${item.name}" (${item.createdAt})?`, () => {
-        saveDB(item.payload);
-        syncTopbarControls();
-        renderAllViews();
-        showToast(`Database dipulihkan dari ${item.name}`);
-      });
+      const folderId = (el('driveTargetFolderIdInput')?.value || DEFAULT_DRIVE_FOLDER_ID).trim();
+      const targetUrl = folderId === DEFAULT_DRIVE_FOLDER_ID
+        ? DEFAULT_DRIVE_FOLDER_URL
+        : `https://drive.google.com/drive/folders/${encodeURIComponent(folderId)}?usp=sharing`;
+      window.open(targetUrl, '_blank', 'noopener');
     }
 
     /* Excel Exports & Imports */
     function exportMembersExcel() {
       const db = loadDB();
-      const rows = db.members.map((m, i) => {
+      const rows = db.members.map((m) => {
         const swSum = Object.values(m.swMonthly || {}).reduce((s, v) => s + (Number(v) || 0), 0);
         return {
-          No: i + 1,
-          No_Anggota: m.no,
-          Nama_Anggota: m.name,
-          Unit_Kerja: m.unit,
-          Saldo_Awal_Simpanan: Number(m.initialSimpanan) || 0,
-          Simpanan_Wajib_Tahun_Ini: swSum,
-          Total_Simpanan: (Number(m.initialSimpanan) || 0) + swSum
+          'No. Anggota': m.no,
+          'NIP': m.nip || '-',
+          'Nama Lengkap': m.name,
+          'Unit Kerja': m.unit || '-',
+          'No. HP': m.phone || '-',
+          'Tarif SW': Number(m.tarifSw) || Number(db.swDefaultRate) || 50000,
+          'Status': m.status || 'Aktif',
+          'Total Simpanan': (Number(m.initialSimpanan) || 0) + swSum
         };
       });
       const wb = XLSX.utils.book_new();
@@ -3108,7 +3374,9 @@
     window.addEventListener('DOMContentLoaded', () => {
       syncTopbarControls();
       renderAllViews();
+      refreshDriveScheduleUi();
       startLiveClock();
+      syncFirebaseNow(false);
     });
   </script>
 </body>
