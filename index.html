@@ -1075,6 +1075,7 @@
                   <span>Posisi Bulan:</span>
                   <select id="oktMonthSelect" onchange="setActiveMonthIndex(Number(this.value))"></select>
                 </div>
+                <button type="button" class="btn btn-primary btn-sm" onclick="openBulkSisaOktModal()">&#9989; Bayar Massal</button>
                 <button type="button" class="btn btn-sm" onclick="openAddSisaOktModal()">+ Tambah Manual</button>
                 <button type="button" class="btn btn-sm" onclick="downloadSisaOktTemplate()">Template Excel</button>
                 <label class="btn btn-accent btn-sm" style="cursor:pointer">
@@ -1089,6 +1090,9 @@
               <table>
                 <thead>
                   <tr>
+                    <th style="width:36px;text-align:center">
+                      <input type="checkbox" id="oktSelectAllChk" onchange="toggleAllSisaOktCheckboxes(this.checked)" title="Pilih Semua Peminjam" />
+                    </th>
                     <th>No.</th>
                     <th>Nama Peminjam</th>
                     <th>Sisa Awal Okt</th>
@@ -1628,13 +1632,13 @@
     </div>
   </div>
 
-  <!-- MODAL EDIT JURNAL BUKU KAS UMUM -->
+  <!-- MODAL EDIT JURNAL BUKU KAS -->
   <div class="modal-backdrop" id="editKasModal">
     <div class="modal-box">
       <div class="card-header">
         <div>
           <h3>Edit Jurnal Buku Kas Umum</h3>
-          <p id="editKasModalSub">Perbarui tanggal, jenis mutasi, kategori, nominal, atau uraian transaksi kas</p>
+          <p id="editKasModalSub">Perbarui detail transaksi buku kas</p>
         </div>
         <button type="button" class="btn btn-sm" onclick="closeEditKasModal()">&#10005;</button>
       </div>
@@ -1643,7 +1647,7 @@
         <input type="hidden" id="editKasAutoKey" />
         <div class="form-grid">
           <div class="field-group">
-            <label>Tanggal Transaksi</label>
+            <label>Tanggal</label>
             <input type="date" id="editKasDateInput" class="form-control" required />
           </div>
           <div class="field-group">
@@ -1659,11 +1663,11 @@
             <label>Kategori</label>
             <select id="editKasCategoryInput" class="form-control">
               <option value="SIMPANAN_WAJIB">Simpanan Wajib (SW)</option>
-              <option value="PENCAIRAN_PINJAMAN">Pencairan Pinjaman Baru</option>
-              <option value="ANGSURAN_POKOK">Angsuran Pokok Pinjaman</option>
+              <option value="PENCAIRAN_PINJAMAN">Pencairan Pinjaman</option>
+              <option value="ANGSURAN_POKOK">Angsuran Pokok</option>
               <option value="JASA_PINJAMAN">Pendapatan Jasa Pinjaman</option>
-              <option value="SISA_OKT_POKOK">Bayar Pokok Sisa Pinjaman Okt</option>
-              <option value="SISA_OKT_JASA">Bayar Jasa Sisa Pinjaman Okt</option>
+              <option value="SISA_OKT_POKOK">Pokok Sisa Pinjaman Okt</option>
+              <option value="SISA_OKT_JASA">Jasa Sisa Pinjaman Okt</option>
               <option value="OPERASIONAL">Biaya Operasional / ATK / Rapat</option>
               <option value="PENDAPATAN_LAIN">Pendapatan Lain / Administrasi</option>
               <option value="SALDO_AWAL">Penyesuaian Saldo Awal</option>
@@ -1675,12 +1679,75 @@
           </div>
         </div>
         <div class="field-group">
-          <label>Uraian Keterangan</label>
+          <label>Uraian Transaksi</label>
           <input type="text" id="editKasDescInput" class="form-control" required />
         </div>
         <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:6px">
           <button type="button" class="btn" onclick="closeEditKasModal()">Batal</button>
           <button type="submit" class="btn btn-primary">&#128190; Simpan Perubahan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL BAYAR MASSAL SISA PINJAMAN OKTOBER -->
+  <div class="modal-backdrop" id="bulkSisaOktModal">
+    <div class="modal-box" style="max-width:760px">
+      <div class="card-header">
+        <div>
+          <h3>Bayar Massal Sisa Pinjaman Oktober</h3>
+          <p>Centang peminjam yang membayar pada bulan aktif &amp; sesuaikan rincian angsuran (otomatis masuk Buku Kas Umum)</p>
+        </div>
+        <button type="button" class="btn btn-sm" onclick="closeBulkSisaOktModal()">&#10005;</button>
+      </div>
+      <form onsubmit="submitBulkSisaOktModal(event)" style="display:flex;flex-direction:column;gap:12px">
+        <div class="form-grid">
+          <div class="field-group">
+            <label>Bulan Pencatatan (Tahun Buku)</label>
+            <select id="bulkPayMonthSelect" class="form-control"></select>
+          </div>
+          <div class="field-group">
+            <label>Tanggal Transaksi</label>
+            <input type="date" id="bulkPayDateInput" class="form-control" required />
+          </div>
+          <div class="field-group">
+            <label>Mode Perhitungan Massal</label>
+            <select id="bulkPayModeSelect" class="form-control" onchange="recalculateBulkSisaOktPreview()">
+              <option value="INSTALLMENT">Angsuran 1 Bulan (Sisa / Sisa Tenor)</option>
+              <option value="FULL_SETTLE">Pelunasan Penuh (Sisa Tenor &rarr; 0 / Lunas)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="table-container" style="max-height:310px;overflow-y:auto">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:36px;text-align:center">
+                  <input type="checkbox" id="bulkModalSelectAllChk" checked onchange="toggleAllBulkModalRows(this.checked)" />
+                </th>
+                <th>Nama Peminjam</th>
+                <th>Sisa Pokok</th>
+                <th>Sisa Tenor</th>
+                <th>Bayar Pokok (Rp)</th>
+                <th>Bayar Jasa (Rp)</th>
+                <th>Kurangi Tenor</th>
+              </tr>
+            </thead>
+            <tbody id="bulkSisaOktTableBody"></tbody>
+          </table>
+        </div>
+
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:10px 12px;border-radius:10px;background:var(--primary-soft);border:1px solid var(--primary-border)">
+          <div style="font-size:12.5px">
+            <strong id="bulkSummaryCount">0 Peminjam Dipilih</strong> &bull;
+            Total Pokok: <strong class="text-green tabular" id="bulkSummaryPokok">Rp 0</strong> &bull;
+            Total Jasa: <strong class="text-blue tabular" id="bulkSummaryJasa">Rp 0</strong>
+          </div>
+          <div style="display:flex;gap:8px">
+            <button type="button" class="btn" onclick="closeBulkSisaOktModal()">Batal</button>
+            <button type="submit" class="btn btn-primary">&#9989; Proses Bayar Massal</button>
+          </div>
         </div>
       </form>
     </div>
@@ -2552,7 +2619,7 @@
       }
 
       const monthHtml = BOOK_MONTHS.map((m, i) => `<option value="${i}" ${i === activeMonthIndex ? 'selected' : ''}>${getBookMonthLabelWithYear(i)}</option>`).join('');
-      ['activeMonthSelect', 'swMonthSelect', 'asetMonthSelect', 'oktMonthSelect', 'loanMonthSelect', 'editLoanMonthSelect', 'payMonthSelect'].forEach((id) => {
+      ['activeMonthSelect', 'swMonthSelect', 'asetMonthSelect', 'oktMonthSelect', 'loanMonthSelect', 'editLoanMonthSelect', 'payMonthSelect', 'bulkPayMonthSelect'].forEach((id) => {
         const s = el(id);
         if (s) s.innerHTML = monthHtml;
       });
@@ -3265,6 +3332,9 @@
             const jasaPaid = (Number(rec.jasaDibayarAwal) || 0) + (rec.payments || []).reduce((s, p) => s + (Number(p.interest) || 0), 0);
             return `
               <tr>
+                <td style="text-align:center">
+                  <input type="checkbox" class="okt-row-chk" value="${rec.id}" onchange="syncOktSelectAllState()" />
+                </td>
                 <td>${idx + 1}</td>
                 <td><strong>${rec.name}</strong></td>
                 <td class="tabular">${formatRp(rec.sisaAwal)}</td>
@@ -3289,7 +3359,8 @@
               </tr>
             `;
           }).join('')
-        : '<tr><td colspan="10" class="empty-cell">Semua data Sisa Pinjaman Oktober telah lunas atau belum diimpor.</td></tr>';
+        : '<tr><td colspan="11" class="empty-cell">Semua data Sisa Pinjaman Oktober telah lunas atau belum diimpor.</td></tr>';
+      if (el('oktSelectAllChk')) el('oktSelectAllChk').checked = false;
 
       el('sisaOktLunasBody').innerHTML = db.sisaOktoberLunas.length
         ? db.sisaOktoberLunas.map((l, idx) => `
@@ -3322,24 +3393,185 @@
     function submitAddSisaOkt(e) {
       e.preventDefault();
       const db = loadDB();
-      const sisaAwal = Number(el('oktNewSisa').value) || 0;
-      const sisaTenorAwal = Number(el('oktNewTenor').value) || 0;
+      const name = el('oktNewName').value.trim();
+      const sisaAwal = Math.max(0, Number(el('oktNewSisa').value) || 0);
+      const sisaTenorAwal = Math.max(0, Number(el('oktNewTenor').value) || 0);
+      const totalJasa = Math.max(0, Number(el('oktNewJasa').value) || 0);
+      const jenis = el('oktNewJenis').value || 'Jangka Pendek';
+
       db.sisaOktoberRecords.push({
         id: 'OKT-' + Date.now(),
-        name: el('oktNewName').value.trim(),
+        name,
         sisaAwal,
         sisaTenorAwal,
-        jenis: el('oktNewJenis').value,
-        totalJasa: Number(el('oktNewJasa').value) || 0,
+        jenis,
+        totalJasa,
         jasaDibayarAwal: 0,
         metode: 'Lanjut Angsuran Tahun Berikutnya',
         payments: []
       });
+
       saveDB(db);
-      closeAddSisaOktModal();
       e.target.reset();
+      closeAddSisaOktModal();
       renderAllViews();
-      showToast(sisaTenorAwal <= 0 ? 'Data bersisa tenor 0 otomatis dipindahkan ke Data Peminjam Lunas.' : 'Data Sisa Pinjaman Oktober ditambahkan.');
+      showToast(sisaTenorAwal === 0
+        ? `Data ${name} (Tenor 0) otomatis dipindahkan ke Data Peminjam Lunas.`
+        : `Data sisa pinjaman ${name} berhasil ditambahkan.`);
+    }
+
+    /* Bayar Massal Sisa Pinjaman Oktober */
+    function toggleAllSisaOktCheckboxes(checked) {
+      document.querySelectorAll('.okt-row-chk').forEach((chk) => {
+        chk.checked = checked;
+      });
+    }
+
+    function syncOktSelectAllState() {
+      const all = Array.from(document.querySelectorAll('.okt-row-chk'));
+      const master = el('oktSelectAllChk');
+      if (master) master.checked = all.length > 0 && all.every((c) => c.checked);
+    }
+
+    function openBulkSisaOktModal() {
+      const db = loadDB();
+      if (!db.sisaOktoberRecords.length) {
+        showToast('Tidak ada data sisa pinjaman aktif untuk dibayar massal.', true);
+        return;
+      }
+
+      const preselectedIds = Array.from(document.querySelectorAll('.okt-row-chk:checked')).map((c) => c.value);
+      const usePreselected = preselectedIds.length > 0;
+
+      el('bulkPayMonthSelect').value = String(activeMonthIndex);
+      el('bulkPayDateInput').value = todayISO();
+      el('bulkPayModeSelect').value = 'INSTALLMENT';
+
+      el('bulkSisaOktTableBody').innerHTML = db.sisaOktoberRecords.map((rec) => {
+        const bal = getSisaOktBalanceAtMonth(rec, activeMonthIndex);
+        const paidTenor = (rec.payments || []).reduce((s, p) => s + (Number(p.tenorReduce) || 0), 0);
+        const remTenor = Math.max(1, (Number(rec.sisaTenorAwal) || 1) - paidTenor);
+        const jasaPaid = (Number(rec.jasaDibayarAwal) || 0) + (rec.payments || []).reduce((s, p) => s + (Number(p.interest) || 0), 0);
+        const remJasa = Math.max(0, (Number(rec.totalJasa) || 0) - jasaPaid);
+
+        const defaultPokok = Math.round(bal.sisa / remTenor);
+        const defaultJasa = Math.round((Number(rec.totalJasa) || 0) / Math.max(1, Number(rec.sisaTenorAwal) || 1));
+        const isChecked = usePreselected ? preselectedIds.includes(rec.id) : true;
+
+        return `
+          <tr data-rec-id="${rec.id}" data-sisa-pokok="${bal.sisa}" data-rem-tenor="${remTenor}" data-rem-jasa="${remJasa}" data-est-pokok="${defaultPokok}" data-est-jasa="${defaultJasa}">
+            <td style="text-align:center">
+              <input type="checkbox" class="bulk-item-chk" ${isChecked ? 'checked' : ''} onchange="updateBulkSisaOktSummary()" />
+            </td>
+            <td><strong>${rec.name}</strong></td>
+            <td class="tabular text-red">${formatRp(bal.sisa)}</td>
+            <td>${remTenor} bln</td>
+            <td>
+              <input type="number" class="form-control bulk-pokok-inp" style="width:120px;padding:5px 8px;font-size:12px" min="0" value="${defaultPokok}" oninput="updateBulkSisaOktSummary()" />
+            </td>
+            <td>
+              <input type="number" class="form-control bulk-jasa-inp" style="width:110px;padding:5px 8px;font-size:12px" min="0" value="${defaultJasa}" oninput="updateBulkSisaOktSummary()" />
+            </td>
+            <td>
+              <input type="number" class="form-control bulk-tenor-inp" style="width:72px;padding:5px 8px;font-size:12px" min="0" max="${remTenor}" value="1" oninput="updateBulkSisaOktSummary()" />
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      updateBulkSisaOktSummary();
+      el('bulkSisaOktModal').classList.add('open');
+    }
+
+    function closeBulkSisaOktModal() {
+      el('bulkSisaOktModal').classList.remove('open');
+    }
+
+    function toggleAllBulkModalRows(checked) {
+      document.querySelectorAll('.bulk-item-chk').forEach((chk) => {
+        chk.checked = checked;
+      });
+      updateBulkSisaOktSummary();
+    }
+
+    function recalculateBulkSisaOktPreview() {
+      const mode = el('bulkPayModeSelect').value;
+      document.querySelectorAll('#bulkSisaOktTableBody tr').forEach((tr) => {
+        const sisaPokok = Number(tr.dataset.sisaPokok) || 0;
+        const remTenor = Number(tr.dataset.remTenor) || 1;
+        const remJasa = Number(tr.dataset.remJasa) || 0;
+        const estPokok = Number(tr.dataset.estPokok) || 0;
+        const estJasa = Number(tr.dataset.estJasa) || 0;
+
+        if (mode === 'FULL_SETTLE') {
+          tr.querySelector('.bulk-pokok-inp').value = sisaPokok;
+          tr.querySelector('.bulk-jasa-inp').value = remJasa;
+          tr.querySelector('.bulk-tenor-inp').value = remTenor;
+        } else {
+          tr.querySelector('.bulk-pokok-inp').value = estPokok;
+          tr.querySelector('.bulk-jasa-inp').value = estJasa;
+          tr.querySelector('.bulk-tenor-inp').value = 1;
+        }
+      });
+      updateBulkSisaOktSummary();
+    }
+
+    function updateBulkSisaOktSummary() {
+      let count = 0;
+      let totalPokok = 0;
+      let totalJasa = 0;
+      const allChks = Array.from(document.querySelectorAll('.bulk-item-chk'));
+
+      document.querySelectorAll('#bulkSisaOktTableBody tr').forEach((tr) => {
+        const chk = tr.querySelector('.bulk-item-chk');
+        if (chk && chk.checked) {
+          count++;
+          totalPokok += Number(tr.querySelector('.bulk-pokok-inp')?.value) || 0;
+          totalJasa += Number(tr.querySelector('.bulk-jasa-inp')?.value) || 0;
+        }
+      });
+
+      if (el('bulkModalSelectAllChk')) {
+        el('bulkModalSelectAllChk').checked = allChks.length > 0 && allChks.every((c) => c.checked);
+      }
+      if (el('bulkSummaryCount')) el('bulkSummaryCount').textContent = `${count} Peminjam Dipilih`;
+      if (el('bulkSummaryPokok')) el('bulkSummaryPokok').textContent = formatRp(totalPokok);
+      if (el('bulkSummaryJasa')) el('bulkSummaryJasa').textContent = formatRp(totalJasa);
+    }
+
+    function submitBulkSisaOktModal(e) {
+      e.preventDefault();
+      const db = loadDB();
+      const monthIdx = Number(el('bulkPayMonthSelect').value) || 0;
+      const date = el('bulkPayDateInput').value || todayISO();
+      let processedCount = 0;
+
+      document.querySelectorAll('#bulkSisaOktTableBody tr').forEach((tr) => {
+        const chk = tr.querySelector('.bulk-item-chk');
+        if (!chk || !chk.checked) return;
+
+        const recId = tr.dataset.recId;
+        const principal = Math.max(0, Number(tr.querySelector('.bulk-pokok-inp')?.value) || 0);
+        const interest = Math.max(0, Number(tr.querySelector('.bulk-jasa-inp')?.value) || 0);
+        const tenorReduce = Math.max(0, Number(tr.querySelector('.bulk-tenor-inp')?.value) || 0);
+
+        const rec = db.sisaOktoberRecords.find((x) => x.id === recId);
+        if (rec && (principal > 0 || interest > 0 || tenorReduce > 0)) {
+          if (!rec.payments) rec.payments = [];
+          rec.payments.push({ monthIdx, date, principal, interest, tenorReduce });
+          processedCount++;
+        }
+      });
+
+      if (!processedCount) {
+        showToast('Pilih minimal satu peminjam dengan nominal atau tenor > 0.', true);
+        return;
+      }
+
+      saveDB(db);
+      closeBulkSisaOktModal();
+      renderAllViews();
+      showToast(`Bayar massal berhasil untuk ${processedCount} peminjam & otomatis masuk Buku Kas Umum!`);
     }
 
     /* Payment Modal (Angsuran Pinjaman & Sisa Oktober) */
