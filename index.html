@@ -1017,8 +1017,13 @@
                 <input type="text" id="mPhoneInput" class="form-control" placeholder="0812xxxxxxxx" />
               </div>
               <div class="form-group">
+                <label>Kelompok Kartu WA (Opsional)</label>
+                <input type="text" id="mGroupInput" list="memberGroupDatalist" class="form-control" placeholder="Isi sama jika >1 akun (1 kartu WA)" />
+                <datalist id="memberGroupDatalist"></datalist>
+              </div>
+              <div class="form-group">
                 <label>Tarif SW (Rp)</label>
-                <input type="number" id="mSwRateInput" class="form-control" value="50000" min="0" required />
+                <input type="text" inputmode="numeric" data-rupiah="1" id="mSwRateInput" class="form-control tabular" value="50.000" required />
               </div>
               <div class="form-group">
                 <label>Status</label>
@@ -1029,7 +1034,7 @@
               </div>
               <div class="form-group">
                 <label>Simpanan Per Okt Thn Sebelumnya (Rp)</label>
-                <input type="number" id="mInitSimpInput" class="form-control" value="0" min="0" />
+                <input type="text" inputmode="numeric" data-rupiah="1" id="mInitSimpInput" class="form-control tabular" value="0" />
               </div>
               <div class="form-group">
                 <button type="submit" class="btn btn-primary">+ Simpan Anggota</button>
@@ -1044,15 +1049,22 @@
                 <p>Jumlah Simpanan Per Oktober tahun buku sebelumnya dapat diedit manual maupun diunggah lewat Template Excel</p>
               </div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-                <input type="text" id="memberSearchInput" class="form-control" style="width:210px" placeholder="Cari nama / nomor / NIP..." oninput="memberCurrentPage=1;renderMembersTable()" />
+                <input type="text" id="memberSearchInput" class="form-control" style="width:210px" placeholder="Cari nama / nomor / NIP / grup..." oninput="memberCurrentPage=1;renderMembersTable()" />
+                <select id="memberGroupFilter" class="form-control" style="width:185px" onchange="memberCurrentPage=1;renderMembersTable()">
+                  <option value="ALL">Filter: Semua Anggota</option>
+                  <option value="GROUPED">Filter: >1 Akun (Grup WA)</option>
+                  <option value="SINGLE">Filter: Akun Tunggal</option>
+                </select>
                 <select id="memberSortField" class="form-control" style="width:165px" onchange="memberCurrentPage=1;renderMembersTable()">
                   <option value="no">Urut: No. Anggota</option>
+                  <option value="groupKey">Urut: Kelompok WA</option>
                   <option value="name">Urut: Nama Lengkap</option>
                   <option value="unit">Urut: Unit Kerja</option>
                   <option value="initialSimpanan">Urut: Simpanan Okt</option>
                   <option value="totalSimpanan">Urut: Total Simpanan</option>
                 </select>
                 <button type="button" class="btn btn-sm" id="memberSortDirBtn" onclick="toggleMemberSortDir()" title="Ubah arah urutan">&#8593; ASC</button>
+                <button type="button" class="btn btn-warning-soft btn-sm" onclick="autoGroupMembersByPhone()" title="Otomatis kelompokkan anggota yang memiliki No. HP sama">&#128101; Grupkan HP Sama</button>
                 <button type="button" class="btn btn-sm" onclick="downloadMembersTemplate()">Template Excel</button>
                 <label class="btn btn-accent btn-sm" style="cursor:pointer">
                   Upload Excel
@@ -1071,6 +1083,7 @@
                     <th class="sortable" onclick="setMemberSort('name')">Nama Lengkap &#8693;</th>
                     <th class="sortable" onclick="setMemberSort('unit')">Unit Kerja &#8693;</th>
                     <th>No. HP</th>
+                    <th class="sortable" onclick="setMemberSort('groupKey')">Kelompok WA &#8693;</th>
                     <th class="sortable" onclick="setMemberSort('swRate')">Tarif SW &#8693;</th>
                     <th class="sortable" onclick="setMemberSort('status')">Status &#8693;</th>
                     <th class="sortable" onclick="setMemberSort('initialSimpanan')">Simpanan Per Okt Thn Sebelumnya &#8693;</th>
@@ -1087,6 +1100,29 @@
 
         <!-- VIEW 3: SIMPANAN WAJIB (SW) -->
         <section class="view-section" id="view-simpanan">
+          <div class="kpi-grid">
+            <div class="kpi-card success">
+              <div class="kpi-label">Jumlah Setoran SW Bulan Aktif</div>
+              <div class="kpi-value text-green" id="swActiveMonthTotal">Rp 0</div>
+              <div class="kpi-sub" id="swActiveMonthLabelSub">Bulan aktif</div>
+            </div>
+            <div class="kpi-card accent">
+              <div class="kpi-label">Anggota Sudah Setor</div>
+              <div class="kpi-value text-blue" id="swPaidCount">0 / 0</div>
+              <div class="kpi-sub" id="swPaidPctSub">0% dari anggota aktif</div>
+            </div>
+            <div class="kpi-card warning">
+              <div class="kpi-label">Belum Setor Bulan Aktif</div>
+              <div class="kpi-value" id="swUnpaidCount">0 Anggota</div>
+              <div class="kpi-sub" id="swUnpaidAmountSub">Potensi: Rp 0</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Total SW Tahun Berjalan</div>
+              <div class="kpi-value text-teal" id="swYearToDateTotal">Rp 0</div>
+              <div class="kpi-sub">Nopember s.d. bulan aktif</div>
+            </div>
+          </div>
+
           <div class="panel-card">
             <div class="card-header">
               <div>
@@ -1100,8 +1136,9 @@
                 </div>
                 <div class="topbar-select-box">
                   <span>Tarif SW (Rp):</span>
-                  <input type="number" id="globalSwRateInput" style="width:90px;border:none;background:transparent;font-weight:700;color:var(--primary)" value="50000" onchange="updateSwRate(this.value)" />
+                  <input type="text" inputmode="numeric" data-rupiah="1" id="globalSwRateInput" class="tabular" style="width:105px;border:none;background:transparent;font-weight:700;color:var(--primary)" value="50.000" onchange="updateSwRate(this.value)" />
                 </div>
+                <button type="button" class="btn btn-accent btn-sm" onclick="openSwRecapCardModal()" title="Buat Kartu Rekap SW Bulan Aktif & Kirim ke WA Group">&#128202; Kartu Rekap WA Group</button>
                 <button type="button" class="btn btn-primary btn-sm" onclick="payAllMembersSwCurrentMonth()">&#9989; Tandai Lunas Semua Bulan Ini</button>
               </div>
             </div>
@@ -1120,6 +1157,7 @@
                   </tr>
                 </thead>
                 <tbody id="simpananTableBody"></tbody>
+                <tfoot id="simpananTableFoot"></tfoot>
               </table>
             </div>
             <div class="pagination-bar" id="swPaginationBar"></div>
@@ -1151,7 +1189,7 @@
               </div>
               <div class="form-group">
                 <label>Pokok Pinjaman (Rp)</label>
-                <input type="number" id="loanPrincipalInput" class="form-control" value="5000000" min="10000" required />
+                <input type="text" inputmode="numeric" data-rupiah="1" id="loanPrincipalInput" class="form-control tabular" value="5.000.000" required />
               </div>
               <div class="form-group">
                 <label>Tenor (Bulan)</label>
@@ -1296,7 +1334,7 @@
             <div class="card-header">
               <div>
                 <h3>Data Peminjam Lunas (Sisa Tenor = 0)</h3>
-                <p>Peminjam yang telah melunasi sisa pinjaman Oktober dipindahkan secara otomatis ke daftar ini</p>
+                <p>Peminjam lunas otomatis tercatat sebagai Kas Masuk di Buku Kas Umum (tanpa perlu tambah manual)</p>
               </div>
             </div>
 
@@ -1406,7 +1444,7 @@
               </div>
               <div class="form-group">
                 <label>Nominal (Rp)</label>
-                <input type="number" id="kasAmountInput" class="form-control" min="1" placeholder="0" required />
+                <input type="text" inputmode="numeric" data-rupiah="1" id="kasAmountInput" class="form-control tabular" placeholder="0" required />
               </div>
               <div class="form-group">
                 <label>Uraian Keterangan</label>
@@ -1577,8 +1615,12 @@
             <input type="text" id="editMemberPhone" class="form-control" />
           </div>
           <div class="form-group">
+            <label>Kelompok Kartu WA (Opsional)</label>
+            <input type="text" id="editMemberGroup" list="memberGroupDatalist" class="form-control" placeholder="Isi sama jika >1 akun" />
+          </div>
+          <div class="form-group">
             <label>Tarif SW (Rp)</label>
-            <input type="number" id="editMemberSwRate" class="form-control" min="0" required />
+            <input type="text" inputmode="numeric" data-rupiah="1" id="editMemberSwRate" class="form-control tabular" required />
           </div>
           <div class="form-group">
             <label>Status</label>
@@ -1589,7 +1631,7 @@
           </div>
           <div class="form-group">
             <label>Simpanan Per Okt Thn Sebelumnya (Rp)</label>
-            <input type="number" id="editMemberInitSimp" class="form-control" min="0" />
+            <input type="text" inputmode="numeric" data-rupiah="1" id="editMemberInitSimp" class="form-control tabular" />
           </div>
         </div>
         <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:6px">
@@ -1623,6 +1665,22 @@
           </div>
         </div>
 
+        <div id="memberCardGroupBar" style="display:none;background:#f0fdfa;border:1px solid #99f6e4;border-radius:10px;padding:10px 12px;font-size:12px">
+          <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between">
+            <div>
+              <strong class="text-teal" id="memberCardGroupTitle">Kartu Gabungan</strong>
+              <div id="memberCardGroupMembersList" style="color:#0f172a;margin-top:3px"></div>
+            </div>
+            <div class="topbar-select-box" style="background:#ffffff">
+              <span>Mode Kartu:</span>
+              <select id="memberCardModeSelect" onchange="renderSelectedMemberCardPng()">
+                <option value="GROUP">Gabung Semua Akun</option>
+                <option value="SINGLE">Hanya 1 Akun Ini</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
         <div style="border:1px solid var(--border);border-radius:14px;padding:12px;background:#f8fafc;display:flex;justify-content:center;align-items:center;overflow:auto">
           <canvas id="memberCardCanvas" style="display:none"></canvas>
           <img id="memberCardPreviewImg" alt="Pratinjau Kartu Anggota PNG" style="max-width:100%;height:auto;border-radius:12px;box-shadow:var(--shadow-md)" />
@@ -1632,6 +1690,58 @@
           <button type="button" class="btn" onclick="closeMemberCardModal()">Tutup</button>
           <button type="button" class="btn btn-accent" onclick="downloadMemberCardPng()">&#128229; Unduh Kartu (PNG)</button>
           <button type="button" class="btn btn-primary" onclick="sendMemberCardToWhatsApp()">&#128242; Unduh PNG &amp; Kirim ke WA</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL KARTU REKAP SIMPANAN WAJIB (WA GROUP) -->
+  <div class="modal-backdrop" id="swRecapCardModal">
+    <div class="modal-box" style="max-width:780px">
+      <div class="card-header">
+        <div>
+          <h3>&#128202; Kartu Rekap Simpanan Wajib (PNG Multi-Halaman)</h3>
+          <p id="swRecapCardModalSub">Rekap setoran SW &amp; total simpanan per anggota sampai bulan aktif — siap kirim WA Group</p>
+        </div>
+        <button type="button" class="btn btn-sm" onclick="closeSwRecapCardModal()">&#10005;</button>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;background:var(--bg-subtle);padding:10px 12px;border-radius:10px;border:1px solid var(--border)">
+          <div class="topbar-select-box">
+            <span>Posisi Bulan:</span>
+            <select id="swRecapMonthSelect" onchange="swRecapCurrentPage=1;renderSwRecapCardPng()"></select>
+          </div>
+          <div class="topbar-select-box">
+            <span>Isi Kartu:</span>
+            <select id="swRecapListModeSelect" onchange="swRecapCurrentPage=1;renderSwRecapCardPng()">
+              <option value="FULL_TABLE">Tabel Lengkap Simpanan (Multi-Halaman)</option>
+              <option value="UNPAID_TABLE">Hanya Belum Setor (Tabel Simpanan)</option>
+              <option value="PAID_TABLE">Hanya Sudah Setor (Tabel Simpanan)</option>
+              <option value="SUMMARY_ONLY">Ringkasan Kompak + Belum Setor</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="swRecapPageBar" style="display:none;background:#f0fdfa;border:1px solid #99f6e4;border-radius:10px;padding:8px 12px;font-size:12.5px;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
+          <div id="swRecapPageInfo" class="text-teal" style="font-weight:700">Halaman 1 / 1</div>
+          <div style="display:flex;gap:6px">
+            <button type="button" class="btn btn-sm" id="swRecapPrevBtn" onclick="changeSwRecapPage(-1)">&laquo; Sebelumnya</button>
+            <button type="button" class="btn btn-sm" id="swRecapNextBtn" onclick="changeSwRecapPage(1)">Berikutnya &raquo;</button>
+          </div>
+        </div>
+
+        <div style="border:1px solid var(--border);border-radius:14px;padding:12px;background:#f8fafc;display:flex;justify-content:center;align-items:center;overflow:auto">
+          <canvas id="swRecapCardCanvas" style="display:none"></canvas>
+          <img id="swRecapCardPreviewImg" alt="Pratinjau Kartu Rekap SW PNG" style="max-width:100%;height:auto;border-radius:12px;box-shadow:var(--shadow-md)" />
+        </div>
+
+        <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
+          <button type="button" class="btn" onclick="closeSwRecapCardModal()">Tutup</button>
+          <button type="button" class="btn" onclick="copySwRecapWaText()">&#128203; Salin Teks WA</button>
+          <button type="button" class="btn btn-accent" onclick="downloadSwRecapCardPng()">&#128229; Unduh Hal. Ini</button>
+          <button type="button" class="btn btn-accent" id="swRecapDownloadAllBtn" style="display:none" onclick="downloadAllSwRecapPages()">&#128218; Unduh Semua Hal.</button>
+          <button type="button" class="btn btn-primary" onclick="sendSwRecapCardToWhatsApp()">&#128242; Unduh PNG &amp; Kirim WA Group</button>
         </div>
       </div>
     </div>
@@ -1660,11 +1770,11 @@
           </div>
           <div class="form-group">
             <label>Bayar Pokok (Rp)</label>
-            <input type="number" id="payLoanPrincipal" class="form-control" min="0" required />
+            <input type="text" inputmode="numeric" data-rupiah="1" id="payLoanPrincipal" class="form-control tabular" required />
           </div>
           <div class="form-group">
             <label>Bayar Jasa (Rp)</label>
-            <input type="number" id="payLoanInterest" class="form-control" min="0" required />
+            <input type="text" inputmode="numeric" data-rupiah="1" id="payLoanInterest" class="form-control tabular" required />
           </div>
           <div class="form-group">
             <label>Pengurangan Tenor (Bulan)</label>
@@ -1706,7 +1816,7 @@
           </div>
           <div class="form-group">
             <label>Pokok Pinjaman (Rp)</label>
-            <input type="number" id="editLoanPrincipal" class="form-control" min="1000" required />
+            <input type="text" inputmode="numeric" data-rupiah="1" id="editLoanPrincipal" class="form-control tabular" required />
           </div>
           <div class="form-group">
             <label>Tenor (Bulan)</label>
@@ -1743,7 +1853,7 @@
           </div>
           <div class="form-group">
             <label>Sisa Pokok Awal Okt (Rp)</label>
-            <input type="number" id="newOktSisaAwal" class="form-control" min="0" required />
+            <input type="text" inputmode="numeric" data-rupiah="1" id="newOktSisaAwal" class="form-control tabular" required />
           </div>
           <div class="form-group">
             <label>Sisa Tenor (Bulan)</label>
@@ -1758,7 +1868,7 @@
           </div>
           <div class="form-group">
             <label>Total Jasa 10% (Rp)</label>
-            <input type="number" id="newOktJasa" class="form-control" value="0" min="0" />
+            <input type="text" inputmode="numeric" data-rupiah="1" id="newOktJasa" class="form-control tabular" value="0" />
           </div>
         </div>
         <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:6px">
@@ -1792,11 +1902,11 @@
           </div>
           <div class="form-group">
             <label>Bayar Pokok (Rp)</label>
-            <input type="number" id="paySisaOktPrincipal" class="form-control" min="0" required />
+            <input type="text" inputmode="numeric" data-rupiah="1" id="paySisaOktPrincipal" class="form-control tabular" required />
           </div>
           <div class="form-group">
             <label>Bayar Jasa (Rp)</label>
-            <input type="number" id="paySisaOktInterest" class="form-control" min="0" required />
+            <input type="text" inputmode="numeric" data-rupiah="1" id="paySisaOktInterest" class="form-control tabular" required />
           </div>
           <div class="form-group">
             <label>Pengurangan Tenor (Bulan)</label>
@@ -1877,7 +1987,7 @@
           </div>
           <div class="form-group">
             <label>Nominal (Rp)</label>
-            <input type="number" id="editKasAmount" class="form-control" min="0" required />
+            <input type="text" inputmode="numeric" data-rupiah="1" id="editKasAmount" class="form-control tabular" required />
           </div>
           <div class="form-group">
             <label>Uraian Transaksi</label>
@@ -1949,12 +2059,64 @@
     let selectedSisaOktIds = new Set();
 
     const el = (id) => document.getElementById(id);
+    const SESSION_ID = 'SES_' + Math.random().toString(36).slice(2, 8);
+    let firebaseRealtimeRef = null;
+    let isApplyingRemoteUpdate = false;
+
+    function escapeHtml(value) {
+      return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      })[ch]);
+    }
 
     function formatRp(num) {
       const val = Math.round(Number(num) || 0);
       const prefix = val < 0 ? '-Rp ' : 'Rp ';
       return prefix + Math.abs(val).toLocaleString('id-ID');
     }
+
+    function formatRupiahDigits(num) {
+      if (num === null || num === undefined || num === '') return '';
+      const raw = String(num).replace(/\D/g, '');
+      if (!raw) return '';
+      return Number(raw).toLocaleString('id-ID');
+    }
+
+    function parseRupiahInput(val) {
+      if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
+      const digits = String(val ?? '').replace(/\D/g, '');
+      return digits ? Number(digits) : 0;
+    }
+
+    function formatRupiahInputEl(inputEl) {
+      if (!inputEl) return;
+      const rawBefore = inputEl.value;
+      const selEnd = inputEl.selectionEnd || rawBefore.length;
+      const digitsBeforeCursor = rawBefore.slice(0, selEnd).replace(/\D/g, '').length;
+      const formatted = formatRupiahDigits(rawBefore);
+      if (inputEl.value === formatted) return;
+      inputEl.value = formatted;
+      if (document.activeElement === inputEl && typeof inputEl.setSelectionRange === 'function') {
+        let count = 0;
+        let newPos = formatted.length;
+        for (let i = 0; i < formatted.length; i++) {
+          if (/\d/.test(formatted[i])) count++;
+          if (count >= digitsBeforeCursor) {
+            newPos = i + 1;
+            break;
+          }
+        }
+        if (digitsBeforeCursor === 0) newPos = 0;
+        inputEl.setSelectionRange(newPos, newPos);
+      }
+    }
+
+    document.addEventListener('input', (evt) => {
+      const target = evt.target;
+      if (target && target.matches && target.matches('input[data-rupiah="1"]')) {
+        formatRupiahInputEl(target);
+      }
+    });
 
     function showToast(msg) {
       const box = el('toastBox');
@@ -2018,22 +2180,78 @@
       }
     }
 
+    function isDbEffectivelyEmpty(db) {
+      return (
+        !(db.members || []).length &&
+        !(db.loans || []).length &&
+        !(db.sisaOktoberRecords || []).length &&
+        !(db.sisaOktoberLunas || []).length &&
+        !(db.kasManualEntries || []).length
+      );
+    }
+
     function saveDB(db, skipAutoDrive = false) {
       db.updatedAt = Date.now();
+      db.updatedBySession = SESSION_ID;
       localStorage.setItem(getStorageKey(), JSON.stringify(db));
-      syncFirebaseNow(true);
+      if (!isApplyingRemoteUpdate) {
+        syncFirebaseNow(true, true);
+      }
       const sched = localStorage.getItem('usp_pgri_gdrive_schedule') || 'on_change';
-      if (!skipAutoDrive && sched === 'on_change') {
+      if (!skipAutoDrive && !isApplyingRemoteUpdate && sched === 'on_change') {
         clearTimeout(window._autoDriveDebounce);
         window._autoDriveDebounce = setTimeout(() => triggerTestAutoBackupDrive(true), 2500);
       }
     }
 
-    async function syncFirebaseNow(silent = false) {
+    function attachFirebaseRealtimeListener() {
+      if (!firebaseDb) return;
+      if (firebaseRealtimeRef) {
+        firebaseRealtimeRef.off();
+        firebaseRealtimeRef = null;
+      }
+      const path = `usp_pgri_klampis/${currentMode}/${currentBookYear}`;
+      firebaseRealtimeRef = firebaseDb.ref(path);
+      firebaseRealtimeRef.on('value', (snap) => {
+        const remote = snap.val();
+        if (!remote || typeof remote !== 'object') return;
+        const local = loadDB();
+        const remoteTs = Number(remote.updatedAt) || 0;
+        const localTs = Number(local.updatedAt) || 0;
+        if (remote.updatedBySession !== SESSION_ID && (remoteTs > localTs || isDbEffectivelyEmpty(local))) {
+          isApplyingRemoteUpdate = true;
+          localStorage.setItem(getStorageKey(), JSON.stringify({ ...createEmptyDB(), ...remote }));
+          refreshAllViews();
+          isApplyingRemoteUpdate = false;
+          if (el('firebaseStatusPill')) {
+            el('firebaseStatusPill').innerHTML = '&#9989; Firebase RTDB Tersinkron';
+          }
+          if (el('firebaseDetailStatus')) {
+            el('firebaseDetailStatus').textContent = `Pembaruan real-time diterima pada ${new Date().toLocaleTimeString('id-ID')} WIB`;
+          }
+        }
+      });
+    }
+
+    async function syncFirebaseNow(silent = false, allowOverwrite = false) {
       if (!firebaseDb) return;
       try {
         const path = `usp_pgri_klampis/${currentMode}/${currentBookYear}`;
-        await firebaseDb.ref(path).set(loadDB());
+        const localDb = loadDB();
+
+        // Guard: jangan sampai database lokal kosong menimpa data produksi di Firebase
+        if (!allowOverwrite && isDbEffectivelyEmpty(localDb)) {
+          const remoteSnap = await firebaseDb.ref(path).once('value');
+          const remoteVal = remoteSnap.val();
+          if (remoteVal && !isDbEffectivelyEmpty({ ...createEmptyDB(), ...remoteVal })) {
+            localStorage.setItem(getStorageKey(), JSON.stringify({ ...createEmptyDB(), ...remoteVal }));
+            refreshAllViews();
+            if (!silent) showToast('Data produksi ditemukan di Firebase — otomatis dimuat agar tidak tertimpa data kosong!');
+            return;
+          }
+        }
+
+        await firebaseDb.ref(path).set(localDb);
         if (el('firebaseStatusPill')) {
           el('firebaseStatusPill').innerHTML = '&#9989; Firebase RTDB Tersinkron';
         }
@@ -2049,9 +2267,9 @@
       }
     }
 
-    async function pullFromFirebaseNow() {
+    async function pullFromFirebaseNow(silent = false) {
       if (!firebaseDb) {
-        showToast('Firebase SDK belum tersedia.');
+        if (!silent) showToast('Firebase SDK belum tersedia.');
         return;
       }
       try {
@@ -2059,14 +2277,25 @@
         const snap = await firebaseDb.ref(path).once('value');
         const val = snap.val();
         if (val) {
+          isApplyingRemoteUpdate = true;
           localStorage.setItem(getStorageKey(), JSON.stringify({ ...createEmptyDB(), ...val }));
           refreshAllViews();
-          showToast('Data terbaru berhasil dimuat dari Firebase RTDB!');
-        } else {
+          isApplyingRemoteUpdate = false;
+          if (el('firebaseStatusPill')) {
+            el('firebaseStatusPill').innerHTML = '&#9989; Firebase RTDB Tersinkron';
+          }
+          if (el('firebaseDetailStatus')) {
+            el('firebaseDetailStatus').textContent = `Dimuat dari Firebase pada ${new Date().toLocaleTimeString('id-ID')} WIB`;
+          }
+          if (!silent) showToast('Data terbaru berhasil dimuat dari Firebase RTDB!');
+        } else if (!silent) {
           showToast('Belum ada data tersimpan di Firebase untuk tahun buku ini.');
         }
       } catch (err) {
-        showToast('Gagal memuat dari Firebase: ' + err.message);
+        if (el('firebaseStatusPill')) {
+          el('firebaseStatusPill').innerHTML = '&#9888;&#65039; Mode Lokal (Offline)';
+        }
+        if (!silent) showToast('Gagal memuat dari Firebase: ' + err.message);
       }
     }
 
@@ -2157,7 +2386,7 @@
         (_, idx) => `<option value="${idx}" ${idx === activeMonthIndex ? 'selected' : ''}>${getBookMonthLabelWithYear(idx)}</option>`
       ).join('');
 
-      ['activeMonthSelect', 'swMonthSelect', 'asetMonthSelect', 'oktMonthSelect', 'loanMonthSelect', 'editLoanMonthSelect', 'payLoanMonthSelect', 'payMonthSelect', 'bulkPayMonthSelect', 'memberCardMonthSelect'].forEach((id) => {
+      ['activeMonthSelect', 'swMonthSelect', 'asetMonthSelect', 'oktMonthSelect', 'loanMonthSelect', 'editLoanMonthSelect', 'payLoanMonthSelect', 'payMonthSelect', 'bulkPayMonthSelect', 'memberCardMonthSelect', 'swRecapMonthSelect'].forEach((id) => {
         if (el(id)) el(id).innerHTML = monthOptions;
       });
 
@@ -2189,6 +2418,8 @@
       localStorage.setItem('usp_pgri_mode', currentMode);
       memberCurrentPage = 1;
       swCurrentPage = 1;
+      attachFirebaseRealtimeListener();
+      pullFromFirebaseNow(true);
       refreshAllViews();
       showToast(`Beralih ke ${currentMode === 'golive' ? 'Mode GO-LIVE (Produksi)' : 'Mode UJICOBA (Sandbox)'}`);
     }
@@ -2198,6 +2429,8 @@
       localStorage.setItem('usp_pgri_active_year', yr);
       memberCurrentPage = 1;
       swCurrentPage = 1;
+      attachFirebaseRealtimeListener();
+      pullFromFirebaseNow(true);
       refreshAllViews();
       showToast(`Tahun Buku aktif: ${yr}`);
     }
@@ -2228,8 +2461,9 @@
         return;
       }
       const empty = createEmptyDB();
+      empty.updatedBySession = SESSION_ID;
       localStorage.setItem(getStorageKey(), JSON.stringify(empty));
-      syncFirebaseNow(true);
+      syncFirebaseNow(true, true);
       refreshAllViews();
       showToast(`Seluruh data Tahun Buku ${currentBookYear} berhasil dikosongkan.`);
     }
@@ -2254,9 +2488,10 @@
       const name = el('mNameInput').value.trim();
       const unit = el('mUnitInput').value.trim();
       const phone = el('mPhoneInput').value.trim();
-      const swRate = Number(el('mSwRateInput').value) || db.swRateDefault || 50000;
+      const groupKey = (el('mGroupInput')?.value || '').trim();
+      const swRate = parseRupiahInput(el('mSwRateInput').value) || db.swRateDefault || 50000;
       const status = el('mStatusInput').value || 'Aktif';
-      const initialSimpanan = Number(el('mInitSimpInput').value) || 0;
+      const initialSimpanan = parseRupiahInput(el('mInitSimpInput').value);
 
       db.members.push({
         id: 'MBR_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
@@ -2265,6 +2500,7 @@
         name,
         unit,
         phone,
+        groupKey,
         swRate,
         status,
         initialSimpanan,
@@ -2273,7 +2509,7 @@
 
       saveDB(db);
       e.target.reset();
-      el('mSwRateInput').value = db.swRateDefault || 50000;
+      el('mSwRateInput').value = formatRupiahDigits(db.swRateDefault || 50000);
       refreshAllViews();
       showToast(`Anggota ${name} (${no}) berhasil ditambahkan.`);
     }
@@ -2302,18 +2538,123 @@
       renderMembersTable();
     }
 
+    function refreshMemberGroupDatalist(db) {
+      const dl = el('memberGroupDatalist');
+      if (!dl) return;
+      const groups = new Set();
+      (db.members || []).forEach((m) => {
+        const g = String(m.groupKey || '').trim();
+        if (g) groups.add(g);
+      });
+      dl.innerHTML = Array.from(groups).sort((a, b) => a.localeCompare(b, 'id')).map((g) => `<option value="${escapeHtml(g)}"></option>`).join('');
+    }
+
+    function getMemberGroupInfo(db, m) {
+      const all = db.members || [];
+      const explicitKey = String(m.groupKey || '').trim().toLowerCase();
+      if (explicitKey) {
+        const matched = all.filter((x) => String(x.groupKey || '').trim().toLowerCase() === explicitKey);
+        matched.sort((a, b) => String(a.no || '').localeCompare(String(b.no || ''), 'id'));
+        return {
+          members: matched.length ? matched : [m],
+          reason: matched.length > 1 ? 'groupKey' : 'single',
+          label: String(m.groupKey || '').trim() || m.name || '-'
+        };
+      }
+      const normPhone = formatPhoneForWhatsApp(m.phone);
+      if (normPhone && normPhone.length >= 8) {
+        const matched = all.filter((x) => {
+          if (String(x.groupKey || '').trim()) return false;
+          return formatPhoneForWhatsApp(x.phone) === normPhone;
+        });
+        if (matched.length > 1) {
+          matched.sort((a, b) => String(a.no || '').localeCompare(String(b.no || ''), 'id'));
+          return {
+            members: matched,
+            reason: 'phone',
+            label: matched[0].name || m.name || '-'
+          };
+        }
+      }
+      return {
+        members: [m],
+        reason: 'single',
+        label: m.name || '-'
+      };
+    }
+
+    function autoGroupMembersByPhone() {
+      const db = loadDB();
+      const byPhone = {};
+      (db.members || []).forEach((m) => {
+        const p = formatPhoneForWhatsApp(m.phone);
+        if (!p || p.length < 8) return;
+        if (!byPhone[p]) byPhone[p] = [];
+        byPhone[p].push(m);
+      });
+
+      const clusters = Object.values(byPhone).filter((list) => list.length > 1);
+      if (!clusters.length) {
+        showToast('Tidak ditemukan anggota dengan Nomor HP yang sama.');
+        return;
+      }
+
+      let updatedCount = 0;
+      const preview = [];
+      clusters.forEach((list) => {
+        const existingGroup = list.map((x) => String(x.groupKey || '').trim()).find((g) => g);
+        const label = existingGroup || String(list[0].name || list[0].no || 'Grup').trim();
+        const needsUpdate = list.filter((x) => !String(x.groupKey || '').trim());
+        if (needsUpdate.length) {
+          updatedCount += needsUpdate.length;
+          preview.push(`• ${label} (${list.length} akun: ${list.map((x) => x.no).join(', ')})`);
+        }
+      });
+
+      if (updatedCount === 0) {
+        showToast('Semua anggota dengan Nomor HP sama sudah memiliki Kelompok WA.');
+        return;
+      }
+
+      const msg = `Ditemukan ${preview.length} kelompok berdasarkan Nomor HP sama (${updatedCount} akun akan diberi nama Kelompok WA):\n\n` + preview.slice(0, 12).join('\n') + (preview.length > 12 ? `\n...dan ${preview.length - 12} kelompok lainnya.` : '') + '\n\nLanjutkan pengelompokan otomatis?';
+      if (!confirm(msg)) return;
+
+      clusters.forEach((list) => {
+        const existingGroup = list.map((x) => String(x.groupKey || '').trim()).find((g) => g);
+        const label = existingGroup || String(list[0].name || list[0].no || 'Grup').trim();
+        list.forEach((x) => {
+          if (!String(x.groupKey || '').trim()) {
+            x.groupKey = label;
+          }
+        });
+      });
+
+      saveDB(db);
+      refreshAllViews();
+      showToast(`Berhasil mengelompokkan ${updatedCount} akun ke dalam ${preview.length} grup WA!`);
+    }
+
     function getSortedFilteredMembers(db) {
       const q = (el('memberSearchInput')?.value || '').trim().toLowerCase();
+      const groupFilter = el('memberGroupFilter')?.value || 'ALL';
       const field = el('memberSortField')?.value || memberSortField;
       memberSortField = field;
 
       const filtered = (db.members || []).filter((m) => {
+        if (groupFilter !== 'ALL') {
+          const gInfo = getMemberGroupInfo(db, m);
+          const isGrouped = gInfo.members.length > 1;
+          if (groupFilter === 'GROUPED' && !isGrouped) return false;
+          if (groupFilter === 'SINGLE' && isGrouped) return false;
+        }
         if (!q) return true;
         return (
           String(m.no || '').toLowerCase().includes(q) ||
           String(m.nip || '').toLowerCase().includes(q) ||
           String(m.name || '').toLowerCase().includes(q) ||
-          String(m.unit || '').toLowerCase().includes(q)
+          String(m.unit || '').toLowerCase().includes(q) ||
+          String(m.phone || '').toLowerCase().includes(q) ||
+          String(m.groupKey || '').toLowerCase().includes(q)
         );
       });
 
@@ -2353,6 +2694,8 @@
       const startIdx = (memberCurrentPage - 1) * MEMBER_PAGE_SIZE;
       const pageRows = list.slice(startIdx, startIdx + MEMBER_PAGE_SIZE);
 
+      refreshMemberGroupDatalist(db);
+
       const tbody = el('membersTableBody');
       if (!tbody) return;
 
@@ -2361,22 +2704,41 @@
             const initSimp = Number(m.initialSimpanan) || 0;
             const totalSimp = getMemberTotalSimpanan(m, 11);
             const isAktif = String(m.status || 'Aktif').toLowerCase() === 'aktif';
+            const gInfo = getMemberGroupInfo(db, m);
+            const gCount = gInfo.members.length;
+            let groupCellHtml = '<span style="color:var(--text-muted);font-size:12px">-</span>';
+            if (gCount > 1) {
+              const titleText = gInfo.reason === 'groupKey'
+                ? `Kelompok WA: ${escapeHtml(gInfo.label)}`
+                : `No. HP sama dengan ${gCount - 1} akun lain`;
+              const badgeLabel = gInfo.reason === 'groupKey'
+                ? `${escapeHtml(gInfo.label)} (${gCount})`
+                : `Auto HP (${gCount})`;
+              groupCellHtml = `<span class="badge badge-info" title="${titleText}">&#128101; ${badgeLabel}</span>`;
+            } else if (String(m.groupKey || '').trim()) {
+              groupCellHtml = `<span class="badge badge-neutral">${escapeHtml(m.groupKey)}</span>`;
+            }
+            const cardBtnLabel = gCount > 1 ? `&#127380; Kartu WA (${gCount})` : '&#127380; Kartu WA';
+            const cardBtnTitle = gCount > 1
+              ? `Kartu gabungan ${gCount} akun siap unduh PNG & kirim WA`
+              : 'Lihat Kartu PNG & Kirim WA';
             return `
               <tr>
-                <td><strong>${m.no || '-'}</strong></td>
-                <td class="tabular">${m.nip || '-'}</td>
-                <td><strong>${m.name || '-'}</strong></td>
-                <td>${m.unit || '-'}</td>
-                <td class="tabular">${m.phone || '-'}</td>
+                <td><strong>${escapeHtml(m.no || '-')}</strong></td>
+                <td class="tabular">${escapeHtml(m.nip || '-')}</td>
+                <td><strong>${escapeHtml(m.name || '-')}</strong></td>
+                <td>${escapeHtml(m.unit || '-')}</td>
+                <td class="tabular">${escapeHtml(m.phone || '-')}</td>
+                <td>${groupCellHtml}</td>
                 <td class="tabular text-blue">${formatRp(m.swRate || 50000)}</td>
-                <td><span class="badge ${isAktif ? 'badge-success' : 'badge-neutral'}">${m.status || 'Aktif'}</span></td>
+                <td><span class="badge ${isAktif ? 'badge-success' : 'badge-neutral'}">${escapeHtml(m.status || 'Aktif')}</span></td>
                 <td>
-                  <input type="number" class="form-control tabular" style="width:135px;padding:5px 8px;font-size:12px" min="0" value="${initSimp}" onchange="updateMemberInitialSimpanan('${m.id}', this.value)" />
+                  <input type="text" inputmode="numeric" data-rupiah="1" class="form-control tabular" style="width:135px;padding:5px 8px;font-size:12px" value="${formatRupiahDigits(initSimp)}" onchange="updateMemberInitialSimpanan('${m.id}', this.value)" />
                 </td>
                 <td class="tabular"><strong>${formatRp(totalSimp)}</strong></td>
                 <td>
                   <div style="display:flex;gap:6px;flex-wrap:wrap">
-                    <button type="button" class="btn btn-primary btn-sm" onclick="openMemberCardModal('${m.id}')" title="Lihat Kartu PNG & Kirim WA">&#127380; Kartu WA</button>
+                    <button type="button" class="btn btn-primary btn-sm" onclick="openMemberCardModal('${m.id}')" title="${cardBtnTitle}">${cardBtnLabel}</button>
                     <button type="button" class="btn btn-warning-soft btn-sm" onclick="openEditMemberModal('${m.id}')">Edit</button>
                     <button type="button" class="btn btn-danger-soft btn-sm" onclick="deleteMember('${m.id}')">Hapus</button>
                   </div>
@@ -2384,7 +2746,7 @@
               </tr>
             `;
           }).join('')
-        : '<tr><td colspan="10" class="empty-cell">Tidak ada data anggota ditemukan.</td></tr>';
+        : '<tr><td colspan="11" class="empty-cell">Tidak ada data anggota ditemukan.</td></tr>';
 
       const bar = el('membersPaginationBar');
       if (bar) {
@@ -2403,7 +2765,7 @@
       const db = loadDB();
       const m = db.members.find((x) => x.id === memberId);
       if (!m) return;
-      m.initialSimpanan = Math.max(0, Number(val) || 0);
+      m.initialSimpanan = Math.max(0, parseRupiahInput(val));
       saveDB(db);
       refreshAllViews();
       showToast(`Simpanan Per Oktober ${m.name} diperbarui.`);
@@ -2413,6 +2775,7 @@
       const db = loadDB();
       const m = db.members.find((x) => x.id === memberId);
       if (!m) return;
+      if (!confirm(`Hapus anggota "${m.name}" (${m.no}) beserta data simpanannya?`)) return;
       db.members = db.members.filter((x) => x.id !== memberId);
       saveDB(db);
       refreshAllViews();
@@ -2429,9 +2792,11 @@
       el('editMemberName').value = m.name || '';
       el('editMemberUnit').value = m.unit || '';
       el('editMemberPhone').value = m.phone || '';
-      el('editMemberSwRate').value = m.swRate || 50000;
+      if (el('editMemberGroup')) el('editMemberGroup').value = m.groupKey || '';
+      refreshMemberGroupDatalist(db);
+      el('editMemberSwRate').value = formatRupiahDigits(m.swRate || 50000);
       el('editMemberStatus').value = m.status || 'Aktif';
-      el('editMemberInitSimp').value = m.initialSimpanan || 0;
+      el('editMemberInitSimp').value = formatRupiahDigits(m.initialSimpanan || 0);
       el('editMemberModal').classList.add('open');
     }
 
@@ -2450,9 +2815,10 @@
       m.name = el('editMemberName').value.trim();
       m.unit = el('editMemberUnit').value.trim();
       m.phone = el('editMemberPhone').value.trim();
-      m.swRate = Number(el('editMemberSwRate').value) || 50000;
+      m.groupKey = (el('editMemberGroup')?.value || '').trim();
+      m.swRate = parseRupiahInput(el('editMemberSwRate').value) || 50000;
       m.status = el('editMemberStatus').value || 'Aktif';
-      m.initialSimpanan = Number(el('editMemberInitSimp').value) || 0;
+      m.initialSimpanan = parseRupiahInput(el('editMemberInitSimp').value);
       saveDB(db);
       closeEditMemberModal();
       refreshAllViews();
@@ -2476,9 +2842,28 @@
       if (!m) return;
       activeCardMemberId = memberId;
       if (el('memberCardMonthSelect')) el('memberCardMonthSelect').value = String(activeMonthIndex);
-      el('memberCardModalSub').textContent = `Kartu Digital ${m.name} (${m.no}) — Siap Unduh PNG & Kirim WA`;
-      el('memberCardWaPhoneLabel').textContent = m.phone
-        ? `${m.phone} (${formatPhoneForWhatsApp(m.phone)})`
+
+      const gInfo = getMemberGroupInfo(db, m);
+      const groupBar = el('memberCardGroupBar');
+      const modeSel = el('memberCardModeSelect');
+      if (gInfo.members.length > 1) {
+        if (groupBar) groupBar.style.display = 'block';
+        if (modeSel) modeSel.value = 'GROUP';
+        if (el('memberCardGroupTitle')) {
+          const reasonTxt = gInfo.reason === 'groupKey' ? 'Kelompok WA' : 'No. HP Sama';
+          el('memberCardGroupTitle').textContent = `Kartu Gabungan ${gInfo.members.length} Akun (${reasonTxt}: ${gInfo.label})`;
+        }
+        if (el('memberCardGroupMembersList')) {
+          el('memberCardGroupMembersList').textContent = gInfo.members.map((x) => `${x.no} (${x.name})`).join(' • ');
+        }
+      } else {
+        if (groupBar) groupBar.style.display = 'none';
+        if (modeSel) modeSel.value = 'SINGLE';
+      }
+
+      const bestPhone = gInfo.members.map((x) => String(x.phone || '').trim()).find((p) => p) || '';
+      el('memberCardWaPhoneLabel').textContent = bestPhone
+        ? `${bestPhone} (${formatPhoneForWhatsApp(bestPhone)})`
         : 'Nomor HP belum diisi di Data Anggota';
       renderSelectedMemberCardPng();
       el('memberCardModal').classList.add('open');
@@ -2503,23 +2888,57 @@
     }
 
     function getMemberCardFinancialData(db, m, targetMonthIdx) {
-      const initSimp = Number(m.initialSimpanan) || 0;
-      const monthly = m.swMonthly || {};
+      return getGroupedCardFinancialData(db, [m], targetMonthIdx);
+    }
 
-      let swBulanSebelumnya = 0;
-      for (let i = 0; i < targetMonthIdx; i++) {
-        swBulanSebelumnya += Number(monthly[String(i)]) || 0;
-      }
-      const simpananBulanLalu = initSimp + swBulanSebelumnya;
-      const simpananBulanBerjalan = Number(monthly[String(targetMonthIdx)]) || 0;
-      const totalSimpanan = simpananBulanLalu + simpananBulanBerjalan;
+    function getGroupedCardFinancialData(db, targetMembers, targetMonthIdx) {
+      const perAccount = [];
+      let simpananBulanLalu = 0;
+      let simpananBulanBerjalan = 0;
+      let totalSimpanan = 0;
+      let paidAccountCount = 0;
 
-      const normName = String(m.name || '').trim().toLowerCase();
+      const memberIdSet = new Set();
+      const normNameSet = new Set();
+
+      targetMembers.forEach((m) => {
+        memberIdSet.add(m.id);
+        const normName = String(m.name || '').trim().toLowerCase();
+        if (normName) normNameSet.add(normName);
+
+        const initSimp = Number(m.initialSimpanan) || 0;
+        const monthly = m.swMonthly || {};
+        let swBulanSebelumnya = 0;
+        for (let i = 0; i < targetMonthIdx; i++) {
+          swBulanSebelumnya += Number(monthly[String(i)]) || 0;
+        }
+        const lalu = initSimp + swBulanSebelumnya;
+        const blnIni = Number(monthly[String(targetMonthIdx)]) || 0;
+        const total = lalu + blnIni;
+
+        simpananBulanLalu += lalu;
+        simpananBulanBerjalan += blnIni;
+        totalSimpanan += total;
+        if (blnIni > 0) paidAccountCount++;
+
+        perAccount.push({
+          member: m,
+          simpananBulanLalu: lalu,
+          simpananBulanBerjalan: blnIni,
+          totalSimpanan: total
+        });
+      });
+
       const angsuranList = [];
-
-      (db.loans || []).forEach((ln) => {
-        const isMatch = ln.memberId === m.id || String(ln.memberName || '').trim().toLowerCase() === normName;
+      const seenLoanIds = new Set();
+      (db.loans || []).forEach((ln, idx) => {
+        const key = ln.id || `LN_${idx}`;
+        if (seenLoanIds.has(key)) return;
+        const lnName = String(ln.memberName || '').trim().toLowerCase();
+        const isMatch = memberIdSet.has(ln.memberId) || (lnName && normNameSet.has(lnName));
         if (!isMatch) return;
+        seenLoanIds.add(key);
+
         const bal = getLoanBalanceAtMonth(ln, targetMonthIdx);
         const monthPayments = (ln.payments || []).filter((p) => Number(p.monthIdx) === targetMonthIdx);
         const bayarPokokBlnIni = monthPayments.reduce((s, p) => s + (Number(p.principal) || 0), 0);
@@ -2530,6 +2949,7 @@
         if (bal.active && (bal.sisa > 0 || bayarPokokBlnIni > 0 || bayarJasaBlnIni > 0)) {
           angsuranList.push({
             jenis: 'Pinjaman Baru',
+            pemilik: ln.memberName || '',
             bayarPokok: bayarPokokBlnIni,
             bayarJasa: bayarJasaBlnIni,
             totalBayarBlnIni: bayarPokokBlnIni + bayarJasaBlnIni,
@@ -2539,9 +2959,14 @@
         }
       });
 
-      [...(db.sisaOktoberRecords || []), ...(db.sisaOktoberLunas || [])].forEach((rec) => {
-        const isMatch = String(rec.name || '').trim().toLowerCase() === normName;
-        if (!isMatch) return;
+      const seenSisaIds = new Set();
+      [...(db.sisaOktoberRecords || []), ...(db.sisaOktoberLunas || [])].forEach((rec, idx) => {
+        const key = rec.id || `${String(rec.name || '').trim().toLowerCase()}|${rec.sisaAwal || 0}|${idx}`;
+        if (seenSisaIds.has(key)) return;
+        const recName = String(rec.name || '').trim().toLowerCase();
+        if (!recName || !normNameSet.has(recName)) return;
+        seenSisaIds.add(key);
+
         const bal = getSisaOktBalanceAtMonth(rec, targetMonthIdx);
         const monthPayments = (rec.payments || []).filter((p) => Number(p.monthIdx) === targetMonthIdx);
         const bayarPokokBlnIni = monthPayments.reduce((s, p) => s + (Number(p.principal) || 0), 0);
@@ -2552,6 +2977,7 @@
         if (bal.sisa > 0 || bayarPokokBlnIni > 0 || bayarJasaBlnIni > 0) {
           angsuranList.push({
             jenis: 'Sisa Pinjaman Okt',
+            pemilik: rec.name || '',
             bayarPokok: bayarPokokBlnIni,
             bayarJasa: bayarJasaBlnIni,
             totalBayarBlnIni: bayarPokokBlnIni + bayarJasaBlnIni,
@@ -2561,12 +2987,29 @@
         }
       });
 
+      const totalAngsuranBlnIni = angsuranList.reduce((s, a) => s + (Number(a.totalBayarBlnIni) || 0), 0);
+      const totalSisaPinjaman = angsuranList.reduce((s, a) => s + (Number(a.sisaPinjaman) || 0), 0);
+
       return {
+        perAccount,
+        paidAccountCount,
         simpananBulanLalu,
         simpananBulanBerjalan,
         totalSimpanan,
-        angsuranList
+        angsuranList,
+        totalAngsuranBlnIni,
+        totalSisaPinjaman
       };
+    }
+
+    function fitCanvasText(ctx, text, maxWidth) {
+      const s = String(text || '-');
+      if (ctx.measureText(s).width <= maxWidth) return s;
+      let out = s;
+      while (out.length > 3 && ctx.measureText(out + '...').width > maxWidth) {
+        out = out.slice(0, -1);
+      }
+      return out + '...';
     }
 
     function renderSelectedMemberCardPng() {
@@ -2574,14 +3017,32 @@
       const m = db.members.find((x) => x.id === activeCardMemberId);
       if (!m) return null;
 
+      const gInfo = getMemberGroupInfo(db, m);
+      const mode = el('memberCardModeSelect')?.value || (gInfo.members.length > 1 ? 'GROUP' : 'SINGLE');
+      const targetMembers = (mode === 'GROUP' && gInfo.members.length > 1) ? gInfo.members : [m];
+      const isCombined = targetMembers.length > 1;
+      const displayName = isCombined ? (gInfo.label || m.name) : (m.name || '-');
+      const displayNos = targetMembers.map((x) => x.no || '-').join(', ');
+      const displayPhone = targetMembers.map((x) => String(x.phone || '').trim()).find((p) => p) || '';
+      const displayUnits = Array.from(new Set(targetMembers.map((x) => String(x.unit || '').trim()).filter(Boolean))).join(', ') || '-';
+      const displayNips = Array.from(new Set(targetMembers.map((x) => String(x.nip || '').trim()).filter(Boolean))).join(', ') || '-';
+
+      if (el('memberCardModalSub')) {
+        el('memberCardModalSub').textContent = isCombined
+          ? `Kartu Gabungan ${displayName} (${targetMembers.length} Akun: ${displayNos}) — Siap Unduh PNG & Kirim WA`
+          : `Kartu Digital ${m.name} (${m.no}) — Siap Unduh PNG & Kirim WA`;
+      }
+
       const targetMonthIdx = Number(el('memberCardMonthSelect')?.value ?? activeMonthIndex);
       const monthLabel = getBookMonthLabelWithYear(targetMonthIdx);
-      const data = getMemberCardFinancialData(db, m, targetMonthIdx);
+      const data = getGroupedCardFinancialData(db, targetMembers, targetMonthIdx);
 
       const canvas = el('memberCardCanvas');
       const W = 960;
-      const extraLoanH = data.angsuranList.length > 0 ? (115 + data.angsuranList.length * 76) : 92;
-      const H = 560 + extraLoanH;
+      const breakdownH = isCombined ? (38 + targetMembers.length * 36) : 0;
+      const totalLoanBarH = data.angsuranList.length > 1 ? 48 : 0;
+      const extraLoanH = data.angsuranList.length > 0 ? (115 + data.angsuranList.length * 76 + totalLoanBarH) : 92;
+      const H = 560 + breakdownH + extraLoanH;
       canvas.width = W;
       canvas.height = H;
 
@@ -2616,14 +3077,14 @@
       ctx.fillText('USP', 55, 88);
 
       ctx.fillStyle = '#ffffff';
-      ctx.font = '800 26px Inter, sans-serif';
-      ctx.fillText('KARTU SIMPANAN & ANGSURAN ANGGOTA', 136, 72);
+      ctx.font = '800 25px Inter, sans-serif';
+      ctx.fillText(isCombined ? `KARTU GABUNGAN SIMPANAN & ANGSURAN (${targetMembers.length} AKUN)` : 'KARTU SIMPANAN & ANGSURAN ANGGOTA', 136, 72);
       ctx.font = '600 18px Inter, sans-serif';
       ctx.fillStyle = 'rgba(255,255,255,0.92)';
       ctx.fillText(`USP-PGRI CABANG KLAMPIS • TAHUN BUKU ${currentBookYear}`, 136, 102);
       ctx.font = '700 16px Inter, sans-serif';
       ctx.fillStyle = '#fef08a';
-      ctx.fillText(`Posisi Laporan: ${monthLabel}`, 136, 130);
+      ctx.fillText(`Posisi Laporan: ${monthLabel}${isCombined ? ` • ${targetMembers.length} Akun Digabung` : ''}`, 136, 130);
 
       drawRoundedRectPath(ctx, 40, 184, W - 80, 118, 16);
       ctx.fillStyle = '#f1f5f9';
@@ -2634,26 +3095,26 @@
 
       ctx.fillStyle = '#64748b';
       ctx.font = '700 14px Inter, sans-serif';
-      ctx.fillText('NO. ANGGOTA', 64, 214);
-      ctx.fillText('NAMA LENGKAP', 260, 214);
+      ctx.fillText(isCombined ? 'NO. ANGGOTA (GABUNGAN)' : 'NO. ANGGOTA', 64, 214);
+      ctx.fillText(isCombined ? 'NAMA / KELOMPOK WA' : 'NAMA LENGKAP', 330, 214);
       ctx.fillText('UNIT KERJA', 64, 264);
-      ctx.fillText('NIP / NO. HP', 540, 264);
+      ctx.fillText('NIP / NO. HP', 480, 264);
 
       ctx.fillStyle = '#0f766e';
-      ctx.font = '800 20px Inter, sans-serif';
-      ctx.fillText(m.no || '-', 64, 238);
+      ctx.font = '800 18px Inter, sans-serif';
+      ctx.fillText(fitCanvasText(ctx, displayNos, 245), 64, 238);
 
       ctx.fillStyle = '#0f172a';
-      ctx.font = '800 21px Inter, sans-serif';
-      ctx.fillText(m.name || '-', 260, 238);
+      ctx.font = '800 20px Inter, sans-serif';
+      ctx.fillText(fitCanvasText(ctx, displayName, 560), 330, 238);
 
-      ctx.font = '600 17px Inter, sans-serif';
-      ctx.fillText(m.unit || '-', 64, 287);
-      ctx.fillText(`${m.nip || '-'} • ${m.phone || '-'}`, 540, 287);
+      ctx.font = '600 16px Inter, sans-serif';
+      ctx.fillText(fitCanvasText(ctx, displayUnits, 395), 64, 287);
+      ctx.fillText(fitCanvasText(ctx, `${displayNips} • ${displayPhone || '-'}`, 420), 480, 287);
 
       ctx.fillStyle = '#0f172a';
       ctx.font = '800 18px Inter, sans-serif';
-      ctx.fillText('1. RINCIAN AKUMULASI SIMPANAN ANGGOTA', 40, 336);
+      ctx.fillText(isCombined ? `1. RINCIAN AKUMULASI SIMPANAN (TOTAL ${targetMembers.length} AKUN)` : '1. RINCIAN AKUMULASI SIMPANAN ANGGOTA', 40, 336);
 
       drawRoundedRectPath(ctx, 40, 352, 280, 114, 16);
       ctx.fillStyle = '#f8fafc';
@@ -2683,7 +3144,13 @@
       ctx.fillText(formatRp(data.simpananBulanBerjalan), 360, 418);
       ctx.fillStyle = '#0369a1';
       ctx.font = '500 13px Inter, sans-serif';
-      ctx.fillText(data.simpananBulanBerjalan > 0 ? 'Status: Sudah Setor Bulan Ini' : 'Status: Belum Setor Bulan Ini', 360, 444);
+      ctx.fillText(
+        isCombined
+          ? `Status: ${data.paidAccountCount}/${targetMembers.length} akun sudah setor`
+          : (data.simpananBulanBerjalan > 0 ? 'Status: Sudah Setor Bulan Ini' : 'Status: Belum Setor Bulan Ini'),
+        360,
+        444
+      );
 
       drawRoundedRectPath(ctx, 640, 352, 280, 114, 16);
       ctx.fillStyle = '#ecfdf5';
@@ -2701,12 +3168,66 @@
       ctx.font = '600 13px Inter, sans-serif';
       ctx.fillText('Simpanan Lalu + Bulan Berjalan', 660, 444);
 
+      let nextY = 504;
+      if (isCombined) {
+        const boxY = 480;
+        const boxH = 30 + data.perAccount.length * 36;
+        drawRoundedRectPath(ctx, 40, boxY, W - 80, boxH, 14);
+        ctx.fillStyle = '#f8fafc';
+        ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.stroke();
+
+        ctx.fillStyle = '#475569';
+        ctx.font = '700 12px Inter, sans-serif';
+        ctx.fillText('NO. & NAMA AKUN', 60, boxY + 22);
+        ctx.fillText('SIMP. LALU', 430, boxY + 22);
+        ctx.fillText('SW BLN INI', 590, boxY + 22);
+        ctx.textAlign = 'right';
+        ctx.fillText('TOTAL AKUN', W - 60, boxY + 22);
+        ctx.textAlign = 'left';
+
+        let rowY = boxY + 48;
+        data.perAccount.forEach((acc, idx) => {
+          if (idx > 0) {
+            ctx.strokeStyle = '#e2e8f0';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(56, rowY - 21);
+            ctx.lineTo(W - 56, rowY - 21);
+            ctx.stroke();
+          }
+          ctx.fillStyle = '#0f172a';
+          ctx.font = '700 14px Inter, sans-serif';
+          ctx.fillText(fitCanvasText(ctx, `${acc.member.no || '-'} — ${acc.member.name || '-'}`, 350), 60, rowY);
+
+          ctx.fillStyle = '#475569';
+          ctx.font = '600 14px Inter, sans-serif';
+          ctx.fillText(formatRp(acc.simpananBulanLalu), 430, rowY);
+
+          ctx.fillStyle = acc.simpananBulanBerjalan > 0 ? '#0284c7' : '#94a3b8';
+          ctx.font = '700 14px Inter, sans-serif';
+          ctx.fillText(formatRp(acc.simpananBulanBerjalan), 590, rowY);
+
+          ctx.fillStyle = '#059669';
+          ctx.font = '800 14px Inter, sans-serif';
+          ctx.textAlign = 'right';
+          ctx.fillText(formatRp(acc.totalSimpanan), W - 60, rowY);
+          ctx.textAlign = 'left';
+
+          rowY += 36;
+        });
+
+        nextY = boxY + boxH + 34;
+      }
+
       ctx.fillStyle = '#0f172a';
       ctx.font = '800 18px Inter, sans-serif';
-      ctx.fillText('2. INFORMASI ANGSURAN & SISA PINJAMAN', 40, 504);
+      ctx.fillText('2. INFORMASI ANGSURAN & SISA PINJAMAN', 40, nextY);
 
       if (data.angsuranList.length === 0) {
-        drawRoundedRectPath(ctx, 40, 520, W - 80, 68, 14);
+        drawRoundedRectPath(ctx, 40, nextY + 16, W - 80, 68, 14);
         ctx.fillStyle = '#f8fafc';
         ctx.fill();
         ctx.lineWidth = 1.5;
@@ -2714,9 +3235,9 @@
         ctx.stroke();
         ctx.fillStyle = '#059669';
         ctx.font = '700 16px Inter, sans-serif';
-        ctx.fillText('✓ Tidak memiliki tanggungan angsuran / pinjaman aktif pada bulan ini.', 64, 560);
+        ctx.fillText('✓ Tidak memiliki tanggungan angsuran / pinjaman aktif pada bulan ini.', 64, nextY + 56);
       } else {
-        let curY = 520;
+        let curY = nextY + 16;
         data.angsuranList.forEach((ang) => {
           drawRoundedRectPath(ctx, 40, curY, W - 80, 66, 14);
           ctx.fillStyle = '#fffbeb';
@@ -2727,7 +3248,8 @@
 
           ctx.fillStyle = '#92400e';
           ctx.font = '800 15px Inter, sans-serif';
-          ctx.fillText(`${ang.jenis} (Tenor: ${ang.sisaTenor})`, 60, curY + 27);
+          const ownerTag = isCombined && ang.pemilik ? ` — ${ang.pemilik}` : '';
+          ctx.fillText(fitCanvasText(ctx, `${ang.jenis}${ownerTag} (Tenor: ${ang.sisaTenor})`, 600), 60, curY + 27);
 
           ctx.fillStyle = '#0f172a';
           ctx.font = '600 15px Inter, sans-serif';
@@ -2745,6 +3267,21 @@
 
           curY += 76;
         });
+
+        if (data.angsuranList.length > 1) {
+          drawRoundedRectPath(ctx, 40, curY, W - 80, 42, 12);
+          ctx.fillStyle = '#fef2f2';
+          ctx.fill();
+          ctx.lineWidth = 1.5;
+          ctx.strokeStyle = '#fecaca';
+          ctx.stroke();
+          ctx.fillStyle = '#991b1b';
+          ctx.font = '800 14px Inter, sans-serif';
+          ctx.fillText(`TOTAL ANGSURAN BLN INI: ${formatRp(data.totalAngsuranBlnIni)}`, 60, curY + 26);
+          ctx.textAlign = 'right';
+          ctx.fillText(`TOTAL SISA POKOK: ${formatRp(data.totalSisaPinjaman)}`, W - 64, curY + 26);
+          ctx.textAlign = 'left';
+        }
       }
 
       ctx.fillStyle = '#64748b';
@@ -2753,27 +3290,41 @@
 
       const dataUrl = canvas.toDataURL('image/png');
       if (el('memberCardPreviewImg')) el('memberCardPreviewImg').src = dataUrl;
-      return { dataUrl, member: m, monthLabel, data };
+      return {
+        dataUrl,
+        member: m,
+        targetMembers,
+        isCombined,
+        displayName,
+        displayNos,
+        displayPhone,
+        monthLabel,
+        data
+      };
     }
 
     function downloadMemberCardPng() {
       const rendered = renderSelectedMemberCardPng();
       if (!rendered) return;
-      const safeName = String(rendered.member.name || 'Anggota').replace(/[^a-zA-Z0-9_-]+/g, '_');
-      const fileName = `Kartu_Anggota_${rendered.member.no}_${safeName}_${rendered.monthLabel.replace(/\s+/g, '_')}.png`;
+      const safeName = String(rendered.displayName || 'Anggota').replace(/[^a-zA-Z0-9_-]+/g, '_');
+      const fileName = rendered.isCombined
+        ? `Kartu_Gabungan_${rendered.targetMembers.length}Akun_${safeName}_${rendered.monthLabel.replace(/\s+/g, '_')}.png`
+        : `Kartu_Anggota_${rendered.member.no}_${safeName}_${rendered.monthLabel.replace(/\s+/g, '_')}.png`;
       const a = document.createElement('a');
       a.href = rendered.dataUrl;
       a.download = fileName;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
-      showToast(`Kartu PNG ${rendered.member.name} berhasil diunduh!`);
+      showToast(rendered.isCombined
+        ? `Kartu Gabungan PNG (${rendered.targetMembers.length} akun) ${rendered.displayName} berhasil diunduh!`
+        : `Kartu PNG ${rendered.member.name} berhasil diunduh!`);
     }
 
     async function sendMemberCardToWhatsApp() {
       const rendered = renderSelectedMemberCardPng();
       if (!rendered) return;
-      const { member, monthLabel, data } = rendered;
+      const { member, targetMembers, isCombined, displayName, displayNos, displayPhone, monthLabel, data } = rendered;
 
       downloadMemberCardPng();
 
@@ -2790,21 +3341,36 @@
         }
       } catch (e) {}
 
-      const waPhone = formatPhoneForWhatsApp(member.phone);
+      const waPhone = formatPhoneForWhatsApp(displayPhone || member.phone);
+      let rincianAkunText = '';
+      if (isCombined) {
+        rincianAkunText = '\n*Rincian Simpanan per Akun:*\n' + data.perAccount.map(
+          (acc) => `• ${acc.member.no} (${acc.member.name}): Lalu ${formatRp(acc.simpananBulanLalu)} | SW Bln Ini ${formatRp(acc.simpananBulanBerjalan)} | Total *${formatRp(acc.totalSimpanan)}*`
+        ).join('\n') + '\n';
+      }
+
       let angsuranText = '';
       if (data.angsuranList.length > 0) {
         angsuranText = '\n*Rincian Angsuran & Pinjaman:*\n' + data.angsuranList.map(
-          (a) => `- ${a.jenis}: Bayar Bln Ini ${formatRp(a.totalBayarBlnIni)} | Sisa Pokok ${formatRp(a.sisaPinjaman)} (${a.sisaTenor})`
+          (a) => `- ${a.jenis}${isCombined && a.pemilik ? ` (${a.pemilik})` : ''}: Bayar Bln Ini ${formatRp(a.totalBayarBlnIni)} | Sisa Pokok ${formatRp(a.sisaPinjaman)} (${a.sisaTenor})`
         ).join('\n');
+        if (data.angsuranList.length > 1) {
+          angsuranText += `\n- *Total Angsuran Bln Ini: ${formatRp(data.totalAngsuranBlnIni)} | Total Sisa Pokok: ${formatRp(data.totalSisaPinjaman)}*`;
+        }
       }
+
+      const headerLine = isCombined
+        ? `Yth. Bapak/Ibu *${displayName}* (${targetMembers.length} Akun: ${displayNos}),`
+        : `Yth. Bapak/Ibu *${member.name}* (${member.no}),`;
 
       const msg =
         `Assalamu'alaikum Wr. Wb.\n` +
-        `Yth. Bapak/Ibu *${member.name}* (${member.no}),\n\n` +
-        `Berikut laporan *Kartu Simpanan & Angsuran Anggota USP-PGRI Cab. Klampis* posisi *${monthLabel}*:\n` +
-        `- Simpanan Bulan Lalu: *${formatRp(data.simpananBulanLalu)}*\n` +
-        `- Simpanan Wajib Bulan Berjalan: *${formatRp(data.simpananBulanBerjalan)}*\n` +
-        `- *Total Akumulasi Simpanan: ${formatRp(data.totalSimpanan)}*` +
+        `${headerLine}\n\n` +
+        `Berikut laporan *${isCombined ? 'Kartu Gabungan Simpanan & Angsuran' : 'Kartu Simpanan & Angsuran Anggota'} USP-PGRI Cab. Klampis* posisi *${monthLabel}*:\n` +
+        `- Total Simpanan Bulan Lalu: *${formatRp(data.simpananBulanLalu)}*\n` +
+        `- Total Simpanan Wajib Bulan Berjalan: *${formatRp(data.simpananBulanBerjalan)}*${isCombined ? ` (${data.paidAccountCount}/${targetMembers.length} akun)` : ''}\n` +
+        `- *Grand Total Akumulasi Simpanan: ${formatRp(data.totalSimpanan)}*` +
+        `${rincianAkunText}` +
         `${angsuranText}\n\n` +
         `_(File Kartu Anggota PNG telah diunduh & disalin ke clipboard — silakan tempel/lampirkan gambar PNG kartu ini)._\n` +
         `Terima kasih.`;
@@ -2815,8 +3381,8 @@
 
       window.open(waUrl, '_blank', 'noopener');
       showToast(waPhone
-        ? `Kartu PNG diunduh & membuka WhatsApp ${member.name} (${waPhone})!`
-        : 'Kartu PNG diunduh & membuka WhatsApp (pilih kontak tujuan).');
+        ? `Kartu ${isCombined ? 'Gabungan ' : ''}PNG diunduh & membuka WhatsApp ${displayName} (${waPhone})!`
+        : `Kartu ${isCombined ? 'Gabungan ' : ''}PNG diunduh & membuka WhatsApp (pilih kontak tujuan).`);
     }
 
     function downloadMembersTemplate() {
@@ -2827,6 +3393,7 @@
           'Nama Lengkap': 'CONTOH NAMA ANGGOTA',
           'Unit Kerja': 'SDN KLAMPIS 1',
           'No. HP': '081234567890',
+          'Kelompok WA': 'CONTOH NAMA ANGGOTA',
           'Tarif SW': 50000,
           'Status': 'Aktif',
           'Simpanan Per Okt Thn Sebelumnya': 5000000
@@ -2858,6 +3425,7 @@
             const nip = String(r['NIP'] || '').trim();
             const unit = String(r['Unit Kerja'] || r['Unit'] || '').trim();
             const phone = String(r['No. HP'] || r['No HP'] || r['HP'] || '').trim();
+            const groupKey = String(r['Kelompok WA'] || r['Kelompok'] || r['Grup WA'] || r['Grup'] || '').trim();
             const swRate = Number(r['Tarif SW'] || r['SW'] || db.swRateDefault || 50000) || 50000;
             const status = String(r['Status'] || 'Aktif').trim() || 'Aktif';
             const initSimp = Number(
@@ -2873,6 +3441,7 @@
               existing.name = name;
               existing.unit = unit || existing.unit;
               existing.phone = phone || existing.phone;
+              if (groupKey) existing.groupKey = groupKey;
               existing.swRate = swRate;
               existing.status = status;
               existing.initialSimpanan = initSimp;
@@ -2885,6 +3454,7 @@
                 name,
                 unit,
                 phone,
+                groupKey,
                 swRate,
                 status,
                 initialSimpanan: initSimp,
@@ -2913,6 +3483,7 @@
         'Nama Lengkap': m.name,
         'Unit Kerja': m.unit || '',
         'No. HP': m.phone || '',
+        'Kelompok WA': m.groupKey || '',
         'Tarif SW': Number(m.swRate) || 50000,
         'Status': m.status || 'Aktif',
         'Simpanan Per Okt Thn Sebelumnya': Number(m.initialSimpanan) || 0,
@@ -2934,7 +3505,7 @@
 
     function updateSwRate(val) {
       const db = loadDB();
-      db.swRateDefault = Math.max(0, Number(val) || 50000);
+      db.swRateDefault = Math.max(0, parseRupiahInput(val) || 50000);
       saveDB(db);
       refreshAllViews();
       showToast(`Tarif standar SW diperbarui menjadi ${formatRp(db.swRateDefault)}.`);
@@ -2978,11 +3549,62 @@
     function renderSimpananTable() {
       const db = loadDB();
       if (el('swHeaderMonthLabel')) el('swHeaderMonthLabel').textContent = getBookMonthLabelWithYear(activeMonthIndex);
-      if (el('globalSwRateInput')) el('globalSwRateInput').value = db.swRateDefault || 50000;
+      if (el('globalSwRateInput')) el('globalSwRateInput').value = formatRupiahDigits(db.swRateDefault || 50000);
 
       const sortedMembers = [...(db.members || [])].sort((a, b) =>
         String(a.no || '').localeCompare(String(b.no || ''), undefined, { numeric: true })
       );
+
+      // Hitung ringkasan jumlah setoran SW bulan aktif
+      let sumPaidActiveMonth = 0;
+      let paidMemberCount = 0;
+      let unpaidMemberCount = 0;
+      let unpaidPotentialAmount = 0;
+      let activeMemberCount = 0;
+      let sumSwYtd = 0;
+      let sumAllSimpanan = 0;
+
+      sortedMembers.forEach((m) => {
+        const monthly = m.swMonthly || {};
+        const paidNow = Number(monthly[String(activeMonthIndex)]) || 0;
+        const isAktif = String(m.status || 'Aktif').toLowerCase() === 'aktif';
+        sumPaidActiveMonth += paidNow;
+        if (isAktif) {
+          activeMemberCount++;
+          if (paidNow > 0) {
+            paidMemberCount++;
+          } else {
+            unpaidMemberCount++;
+            unpaidPotentialAmount += Number(m.swRate) || db.swRateDefault || 50000;
+          }
+        }
+        for (let idx = 0; idx <= activeMonthIndex; idx++) {
+          sumSwYtd += Number(monthly[String(idx)]) || 0;
+        }
+        sumAllSimpanan += getMemberTotalSimpanan(m, activeMonthIndex);
+      });
+
+      const pctPaid = activeMemberCount > 0 ? Math.round((paidMemberCount / activeMemberCount) * 100) : 0;
+      if (el('swActiveMonthTotal')) el('swActiveMonthTotal').textContent = formatRp(sumPaidActiveMonth);
+      if (el('swActiveMonthLabelSub')) el('swActiveMonthLabelSub').textContent = `Masuk pada ${getBookMonthLabelWithYear(activeMonthIndex)}`;
+      if (el('swPaidCount')) el('swPaidCount').textContent = `${paidMemberCount} / ${activeMemberCount}`;
+      if (el('swPaidPctSub')) el('swPaidPctSub').textContent = `${pctPaid}% dari anggota aktif`;
+      if (el('swUnpaidCount')) el('swUnpaidCount').textContent = `${unpaidMemberCount} Anggota`;
+      if (el('swUnpaidAmountSub')) el('swUnpaidAmountSub').textContent = `Potensi: ${formatRp(unpaidPotentialAmount)}`;
+      if (el('swYearToDateTotal')) el('swYearToDateTotal').textContent = formatRp(sumSwYtd);
+
+      const tfoot = el('simpananTableFoot');
+      if (tfoot) {
+        tfoot.innerHTML = sortedMembers.length
+          ? `<tr style="background:var(--primary-soft);font-weight:800">
+              <td colspan="3">TOTAL (${sortedMembers.length} Anggota — Bulan ${escapeHtml(BOOK_MONTHS[activeMonthIndex])})</td>
+              <td class="tabular text-green">${formatRp(sumPaidActiveMonth)}</td>
+              <td class="tabular text-teal">${formatRp(sumSwYtd)}</td>
+              <td class="tabular">${formatRp(sumAllSimpanan)}</td>
+              <td></td>
+            </tr>`
+          : '';
+      }
 
       const totalItems = sortedMembers.length;
       const totalPages = Math.max(1, Math.ceil(totalItems / SW_PAGE_SIZE));
@@ -3007,8 +3629,8 @@
             return `
               <tr>
                 <td>${startIdx + i + 1}</td>
-                <td><strong>${m.no || '-'}</strong></td>
-                <td><strong>${m.name || '-'}</strong></td>
+                <td><strong>${escapeHtml(m.no || '-')}</strong></td>
+                <td><strong>${escapeHtml(m.name || '-')}</strong></td>
                 <td class="tabular ${isPaid ? 'text-green' : ''}">${formatRp(paidThisMonth)}</td>
                 <td class="tabular">${formatRp(totalSwThisYear)}</td>
                 <td class="tabular"><strong>${formatRp(akumulasiSemua)}</strong></td>
@@ -3033,6 +3655,640 @@
         btns += `<button class="page-btn" ${swCurrentPage >= totalPages ? 'disabled' : ''} onclick="changeSwPage(${swCurrentPage + 1})">Berikutnya &raquo;</button>`;
         bar.innerHTML = `<div>Menampilkan <strong>${showFrom}–${showTo}</strong> dari <strong>${totalItems}</strong> anggota (20 per halaman)</div><div class="pagination-btns">${btns}</div>`;
       }
+    }
+
+
+    /* =====================================================================
+       KARTU REKAP SIMPANAN WAJIB (PNG MULTI-HALAMAN) & SIAP KIRIM WA GROUP
+       ===================================================================== */
+    let swRecapCurrentPage = 1;
+    let swRecapTotalPages = 1;
+
+    function getSwRecapData(db, targetMonthIdx) {
+      const members = [...(db.members || [])].sort((a, b) =>
+        String(a.no || '').localeCompare(String(b.no || ''), undefined, { numeric: true })
+      );
+
+      let sumPaidMonth = 0;
+      let paidCount = 0;
+      let unpaidCount = 0;
+      let unpaidPotential = 0;
+      let activeCount = 0;
+      let sumSwYtd = 0;
+      let sumAllSimpanan = 0;
+      const paidList = [];
+      const unpaidList = [];
+      const memberRows = [];
+
+      members.forEach((m) => {
+        const monthly = m.swMonthly || {};
+        const paidNow = Number(monthly[String(targetMonthIdx)]) || 0;
+        const rate = Number(m.swRate) || db.swRateDefault || 50000;
+        const isAktif = String(m.status || 'Aktif').toLowerCase() === 'aktif';
+
+        let swYtd = 0;
+        for (let idx = 0; idx <= targetMonthIdx; idx++) {
+          swYtd += Number(monthly[String(idx)]) || 0;
+        }
+        const totalAll = getMemberTotalSimpanan(m, targetMonthIdx);
+
+        sumPaidMonth += paidNow;
+        sumSwYtd += swYtd;
+        sumAllSimpanan += totalAll;
+
+        const rowObj = {
+          id: m.id,
+          no: m.no || '-',
+          name: m.name || '-',
+          isAktif,
+          paidNow,
+          swYtd,
+          totalAll,
+          isPaid: paidNow > 0
+        };
+        memberRows.push(rowObj);
+
+        if (isAktif) {
+          activeCount++;
+          if (paidNow > 0) {
+            paidCount++;
+            paidList.push({ ...rowObj, amount: paidNow });
+          } else {
+            unpaidCount++;
+            unpaidPotential += rate;
+            unpaidList.push({ ...rowObj, rate });
+          }
+        } else if (paidNow > 0) {
+          paidList.push({ ...rowObj, name: `${m.name || '-'} (Nonaktif)`, amount: paidNow });
+        }
+      });
+
+      const pctPaid = activeCount > 0 ? Math.round((paidCount / activeCount) * 100) : 0;
+      return {
+        totalMembers: members.length,
+        activeCount,
+        paidCount,
+        unpaidCount,
+        pctPaid,
+        sumPaidMonth,
+        unpaidPotential,
+        sumSwYtd,
+        sumAllSimpanan,
+        paidList,
+        unpaidList,
+        memberRows
+      };
+    }
+
+    function getSwRecapPages(rows) {
+      const FIRST_PAGE_SIZE = 20;
+      const NEXT_PAGE_SIZE = 28;
+      if (!rows.length) return [[]];
+      const pages = [];
+      pages.push(rows.slice(0, FIRST_PAGE_SIZE));
+      let offset = FIRST_PAGE_SIZE;
+      while (offset < rows.length) {
+        pages.push(rows.slice(offset, offset + NEXT_PAGE_SIZE));
+        offset += NEXT_PAGE_SIZE;
+      }
+      return pages;
+    }
+
+    function changeSwRecapPage(delta) {
+      const next = swRecapCurrentPage + delta;
+      if (next < 1 || next > swRecapTotalPages) return;
+      swRecapCurrentPage = next;
+      renderSwRecapCardPng();
+    }
+
+    function openSwRecapCardModal() {
+      swRecapCurrentPage = 1;
+      if (el('swRecapMonthSelect')) el('swRecapMonthSelect').value = String(activeMonthIndex);
+      renderSwRecapCardPng();
+      el('swRecapCardModal').classList.add('open');
+    }
+
+    function closeSwRecapCardModal() {
+      el('swRecapCardModal').classList.remove('open');
+    }
+
+    function renderSwRecapCardPng(overridePage = null) {
+      const db = loadDB();
+      const targetMonthIdx = Number(el('swRecapMonthSelect')?.value ?? activeMonthIndex);
+      const listMode = el('swRecapListModeSelect')?.value || 'FULL_TABLE';
+      const monthLabel = getBookMonthLabelWithYear(targetMonthIdx);
+      const shortMonth = BOOK_MONTHS[targetMonthIdx];
+      const data = getSwRecapData(db, targetMonthIdx);
+
+      const canvas = el('swRecapCardCanvas');
+      const ctx = canvas.getContext('2d');
+
+      if (listMode === 'SUMMARY_ONLY') {
+        swRecapTotalPages = 1;
+        swRecapCurrentPage = 1;
+        updateSwRecapPageControls(1, 1, 0, 0, 0);
+
+        const MAX_ITEMS = 40;
+        const unpaidShown = data.unpaidList.slice(0, MAX_ITEMS);
+        const hasMore = data.unpaidList.length > MAX_ITEMS;
+        const rowsCount = unpaidShown.length ? Math.ceil(unpaidShown.length / 2) : 0;
+        const listBoxH = unpaidShown.length ? (42 + rowsCount * 28 + (hasMore ? 24 : 0)) : 54;
+        const W = 960;
+        const H = 560 + listBoxH + 58;
+        canvas.width = W;
+        canvas.height = H;
+
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(0, 0, W, H);
+        drawRoundedRectPath(ctx, 16, 16, W - 32, H - 32, 24);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.stroke();
+
+        ctx.save();
+        drawRoundedRectPath(ctx, 16, 16, W - 32, 146, 24);
+        ctx.clip();
+        const grad = ctx.createLinearGradient(16, 16, W - 16, 162);
+        grad.addColorStop(0, '#0f766e');
+        grad.addColorStop(0.55, '#0d9488');
+        grad.addColorStop(1, '#0284c7');
+        ctx.fillStyle = grad;
+        ctx.fillRect(16, 16, W - 32, 146);
+        ctx.restore();
+
+        ctx.fillStyle = 'rgba(255,255,255,0.2)';
+        drawRoundedRectPath(ctx, 44, 42, 74, 74, 18);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '800 26px Inter, sans-serif';
+        ctx.fillText('USP', 55, 88);
+
+        ctx.font = '800 26px Inter, sans-serif';
+        ctx.fillText('REKAP SETORAN SIMPANAN WAJIB', 136, 72);
+        ctx.font = '600 18px Inter, sans-serif';
+        ctx.fillStyle = 'rgba(255,255,255,0.92)';
+        ctx.fillText(`USP-PGRI CABANG KLAMPIS • TAHUN BUKU ${currentBookYear}`, 136, 102);
+        ctx.font = '700 16px Inter, sans-serif';
+        ctx.fillStyle = '#fef08a';
+        ctx.fillText(`Posisi Laporan: ${monthLabel} • Ringkasan WA Group`, 136, 130);
+
+        const kpiW = 428;
+        const kpiH = 98;
+        const drawKpi = (x, y, bg, border, lc, vc, label, val, sub) => {
+          drawRoundedRectPath(ctx, x, y, kpiW, kpiH, 16);
+          ctx.fillStyle = bg; ctx.fill();
+          ctx.lineWidth = 1.5; ctx.strokeStyle = border; ctx.stroke();
+          ctx.fillStyle = lc; ctx.font = '800 13px Inter, sans-serif'; ctx.fillText(label, x + 20, y + 28);
+          ctx.fillStyle = vc; ctx.font = '800 26px Inter, sans-serif'; ctx.fillText(val, x + 20, y + 61);
+          ctx.fillStyle = lc; ctx.font = '600 13px Inter, sans-serif'; ctx.fillText(sub, x + 20, y + 84);
+        };
+        drawKpi(40, 184, '#ecfdf5', '#6ee7b7', '#047857', '#059669', 'SETORAN SW BULAN AKTIF', formatRp(data.sumPaidMonth), `Masuk pada ${monthLabel}`);
+        drawKpi(492, 184, '#f0f9ff', '#bae6fd', '#0369a1', '#0284c7', 'ANGGOTA SUDAH SETOR', `${data.paidCount} / ${data.activeCount} Anggota`, `${data.pctPaid}% dari anggota aktif`);
+        drawKpi(40, 296, '#fffbeb', '#fde68a', '#92400e', '#d97706', 'BELUM SETOR BULAN INI', `${data.unpaidCount} Anggota`, `Potensi: ${formatRp(data.unpaidPotential)}`);
+        drawKpi(492, 296, '#f8fafc', '#cbd5e1', '#475569', '#0f766e', 'TOTAL SW TAHUN BERJALAN', formatRp(data.sumSwYtd), `Nopember s.d. ${shortMonth}`);
+
+        drawRoundedRectPath(ctx, 40, 412, W - 80, 46, 12);
+        ctx.fillStyle = '#f0fdfa'; ctx.fill();
+        ctx.lineWidth = 1.5; ctx.strokeStyle = '#99f6e4'; ctx.stroke();
+        ctx.fillStyle = '#0f766e'; ctx.font = '700 14px Inter, sans-serif';
+        ctx.fillText(`TOTAL AKUMULASI SEMUA SIMPANAN (Saldo Okt + SW s.d. ${shortMonth})`, 60, 440);
+        ctx.textAlign = 'right'; ctx.font = '800 18px Inter, sans-serif';
+        ctx.fillText(formatRp(data.sumAllSimpanan), W - 60, 441);
+        ctx.textAlign = 'left';
+
+        ctx.fillStyle = '#92400e'; ctx.font = '800 16px Inter, sans-serif';
+        ctx.fillText(`DAFTAR ANGGOTA BELUM SETOR SW ${shortMonth.toUpperCase()} (${data.unpaidList.length} ANGGOTA)`, 40, 492);
+        const boxY = 504;
+        drawRoundedRectPath(ctx, 40, boxY, W - 80, listBoxH, 14);
+        ctx.fillStyle = '#fffbeb'; ctx.fill();
+        ctx.lineWidth = 1.5; ctx.strokeStyle = '#fde68a'; ctx.stroke();
+        if (!unpaidShown.length) {
+          ctx.fillStyle = '#059669'; ctx.font = '700 15px Inter, sans-serif';
+          ctx.fillText('✓ Alhamdulillah, seluruh anggota aktif sudah menyetor SW bulan ini!', 60, boxY + 33);
+        } else {
+          const half = Math.ceil(unpaidShown.length / 2);
+          ctx.font = '600 13.5px Inter, sans-serif';
+          unpaidShown.forEach((it, i) => {
+            const col = i < half ? 0 : 1;
+            const row = i < half ? i : i - half;
+            const x = col === 0 ? 60 : 496;
+            const y = boxY + 30 + row * 28;
+            ctx.fillStyle = '#0f172a';
+            ctx.fillText(fitCanvasText(ctx, `${i + 1}. ${it.no} — ${it.name}`, 405), x, y);
+          });
+          if (hasMore) {
+            ctx.fillStyle = '#64748b'; ctx.font = 'italic 600 12.5px Inter, sans-serif';
+            ctx.fillText(`...dan ${data.unpaidList.length - unpaidShown.length} anggota lainnya.`, 60, boxY + listBoxH - 12);
+          }
+        }
+
+        ctx.fillStyle = '#64748b'; ctx.font = '500 13px Inter, sans-serif';
+        ctx.fillText(`Dicetak otomatis oleh Sistem USP-PGRI Cab. Klampis pada ${new Date().toLocaleString('id-ID')} WIB`, 40, H - 32);
+
+        const dataUrl = canvas.toDataURL('image/png');
+        if (overridePage === null && el('swRecapCardPreviewImg')) el('swRecapCardPreviewImg').src = dataUrl;
+        if (overridePage === null && el('swRecapCardModalSub')) {
+          el('swRecapCardModalSub').textContent = `Ringkasan SW ${monthLabel} — 1 Halaman Siap Kirim WA Group`;
+        }
+        return { dataUrl, monthLabel, targetMonthIdx, data, page: 1, totalPages: 1 };
+      }
+
+      // MULTI-PAGE TABLE MODES: FULL_TABLE / UNPAID_TABLE / PAID_TABLE
+      let filteredRows = data.memberRows;
+      let tableSubtitle = `Semua Anggota (${data.memberRows.length} Orang)`;
+      if (listMode === 'UNPAID_TABLE') {
+        filteredRows = data.memberRows.filter((r) => r.isAktif && !r.isPaid);
+        tableSubtitle = `Belum Setor SW ${shortMonth} (${filteredRows.length} Anggota)`;
+      } else if (listMode === 'PAID_TABLE') {
+        filteredRows = data.memberRows.filter((r) => r.isPaid);
+        tableSubtitle = `Sudah Setor SW ${shortMonth} (${filteredRows.length} Anggota)`;
+      }
+
+      const pages = getSwRecapPages(filteredRows);
+      const totalPages = pages.length;
+      swRecapTotalPages = totalPages;
+
+      let pageNum = overridePage !== null ? overridePage : swRecapCurrentPage;
+      if (pageNum < 1) pageNum = 1;
+      if (pageNum > totalPages) pageNum = totalPages;
+      if (overridePage === null) swRecapCurrentPage = pageNum;
+
+      const pageRows = pages[pageNum - 1] || [];
+      let startRowNumber = 0;
+      for (let p = 0; p < pageNum - 1; p++) startRowNumber += pages[p].length;
+
+      const isFirstPage = pageNum === 1;
+      const isLastPage = pageNum === totalPages;
+
+      if (overridePage === null) {
+        updateSwRecapPageControls(pageNum, totalPages, filteredRows.length ? startRowNumber + 1 : 0, startRowNumber + pageRows.length, filteredRows.length);
+        if (el('swRecapCardModalSub')) {
+          el('swRecapCardModalSub').textContent = `Rekap ${tableSubtitle} posisi ${monthLabel} — Halaman ${pageNum} dari ${totalPages}`;
+        }
+      }
+
+      const W = 1080;
+      const ROW_H = 38;
+      const HEADER_H = isFirstPage ? 132 : 96;
+      const KPI_SECTION_H = isFirstPage ? 108 : 16;
+      const TABLE_HEAD_H = 44;
+      const TOTAL_ROW_H = isLastPage ? 48 : 0;
+      const bodyRowsH = pageRows.length ? pageRows.length * ROW_H : 64;
+      const H = 20 + HEADER_H + KPI_SECTION_H + TABLE_HEAD_H + bodyRowsH + TOTAL_ROW_H + 74;
+
+      canvas.width = W;
+      canvas.height = H;
+
+      // Outer background
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(0, 0, W, H);
+      drawRoundedRectPath(ctx, 16, 16, W - 32, H - 32, 22);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.stroke();
+
+      // Header gradient
+      ctx.save();
+      drawRoundedRectPath(ctx, 16, 16, W - 32, HEADER_H, 22);
+      ctx.clip();
+      const grad = ctx.createLinearGradient(16, 16, W - 16, 16 + HEADER_H);
+      grad.addColorStop(0, '#0f766e');
+      grad.addColorStop(0.55, '#0d9488');
+      grad.addColorStop(1, '#0284c7');
+      ctx.fillStyle = grad;
+      ctx.fillRect(16, 16, W - 32, HEADER_H);
+      ctx.restore();
+
+      if (isFirstPage) {
+        ctx.fillStyle = 'rgba(255,255,255,0.2)';
+        drawRoundedRectPath(ctx, 42, 42, 74, 74, 18);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '800 26px Inter, sans-serif';
+        ctx.fillText('USP', 53, 88);
+
+        ctx.font = '800 26px Inter, sans-serif';
+        ctx.fillText('REKAP SIMPANAN WAJIB & TOTAL SIMPANAN', 134, 68);
+        ctx.font = '600 17px Inter, sans-serif';
+        ctx.fillStyle = 'rgba(255,255,255,0.92)';
+        ctx.fillText(`USP-PGRI CABANG KLAMPIS • TAHUN BUKU ${currentBookYear} • ${tableSubtitle}`, 134, 96);
+        ctx.font = '700 15.5px Inter, sans-serif';
+        ctx.fillStyle = '#fef08a';
+        ctx.fillText(`Posisi s.d. ${monthLabel}`, 134, 122);
+      } else {
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '800 22px Inter, sans-serif';
+        ctx.fillText(`REKAP SIMPANAN WAJIB & TOTAL SIMPANAN (LANJUTAN)`, 42, 56);
+        ctx.font = '600 15px Inter, sans-serif';
+        ctx.fillStyle = 'rgba(255,255,255,0.92)';
+        ctx.fillText(`USP-PGRI CABANG KLAMPIS • Posisi s.d. ${monthLabel} • ${tableSubtitle}`, 42, 84);
+      }
+
+      // Page pill on top-right
+      const pillTxt = `Hal. ${pageNum} / ${totalPages}`;
+      drawRoundedRectPath(ctx, W - 168, 40, 126, 40, 20);
+      ctx.fillStyle = 'rgba(255,255,255,0.22)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '800 16px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(pillTxt, W - 105, 66);
+      ctx.textAlign = 'left';
+
+      let curY = 16 + HEADER_H + 16;
+
+      // Compact KPI Strip on Page 1
+      if (isFirstPage) {
+        const kW = 240;
+        const kGap = 14;
+        const kH = 82;
+        const kpis = [
+          { bg: '#ecfdf5', bd: '#6ee7b7', lc: '#047857', vc: '#059669', l: `SETORAN SW ${shortMonth.toUpperCase()}`, v: formatRp(data.sumPaidMonth), s: `${data.paidCount}/${data.activeCount} lunas (${data.pctPaid}%)` },
+          { bg: '#f0f9ff', bd: '#bae6fd', lc: '#0369a1', vc: '#0284c7', l: `SW s.d. ${shortMonth.toUpperCase()}`, v: formatRp(data.sumSwYtd), s: `Nopember s.d. ${shortMonth}` },
+          { bg: '#fffbeb', bd: '#fde68a', lc: '#92400e', vc: '#d97706', l: 'BELUM SETOR', v: `${data.unpaidCount} Anggota`, s: `Potensi: ${formatRp(data.unpaidPotential)}` },
+          { bg: '#f0fdfa', bd: '#5eead4', lc: '#0f766e', vc: '#0f766e', l: 'TOTAL SEMUA SIMPANAN', v: formatRp(data.sumAllSimpanan), s: `Saldo Okt + SW s.d. ${shortMonth}` }
+        ];
+        kpis.forEach((k, idx) => {
+          const kx = 39 + idx * (kW + kGap);
+          drawRoundedRectPath(ctx, kx, curY, kW, kH, 12);
+          ctx.fillStyle = k.bg; ctx.fill();
+          ctx.lineWidth = 1.5; ctx.strokeStyle = k.bd; ctx.stroke();
+          ctx.fillStyle = k.lc; ctx.font = '800 11px Inter, sans-serif'; ctx.fillText(k.l, kx + 14, curY + 23);
+          ctx.fillStyle = k.vc; ctx.font = '800 19px Inter, sans-serif'; ctx.fillText(fitCanvasText(ctx, k.v, kW - 26), kx + 14, curY + 50);
+          ctx.fillStyle = k.lc; ctx.font = '600 11.5px Inter, sans-serif'; ctx.fillText(fitCanvasText(ctx, k.s, kW - 26), kx + 14, curY + 70);
+        });
+        curY += kH + 18;
+      }
+
+      // Table Header
+      const tX = 39;
+      const tW = W - 78;
+      drawRoundedRectPath(ctx, tX, curY, tW, TABLE_HEAD_H, 10);
+      ctx.fillStyle = '#0f766e';
+      ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '800 12.5px Inter, sans-serif';
+      ctx.fillText('NO', tX + 14, curY + 27);
+      ctx.fillText('NO. ANGG', tX + 54, curY + 27);
+      ctx.fillText('NAMA ANGGOTA', tX + 152, curY + 27);
+      ctx.textAlign = 'right';
+      ctx.fillText(`SW ${shortMonth.toUpperCase()}`, tX + 598, curY + 27);
+      ctx.fillText(`SW s.d. ${shortMonth.toUpperCase()}`, tX + 754, curY + 27);
+      ctx.fillText('TOTAL SIMPANAN', tX + 914, curY + 27);
+      ctx.textAlign = 'center';
+      ctx.fillText('STATUS', tX + 960, curY + 27);
+      ctx.textAlign = 'left';
+
+      curY += TABLE_HEAD_H;
+
+      // Table Rows
+      if (!pageRows.length) {
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(tX, curY, tW, 64);
+        ctx.fillStyle = '#64748b';
+        ctx.font = '700 15px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('Tidak ada data anggota untuk filter ini.', tX + tW / 2, curY + 38);
+        ctx.textAlign = 'left';
+        curY += 64;
+      } else {
+        pageRows.forEach((r, i) => {
+          const rowBg = i % 2 === 0 ? '#ffffff' : '#f8fafc';
+          ctx.fillStyle = rowBg;
+          ctx.fillRect(tX, curY, tW, ROW_H);
+
+          // subtle row divider
+          ctx.strokeStyle = '#e2e8f0';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(tX, curY + ROW_H);
+          ctx.lineTo(tX + tW, curY + ROW_H);
+          ctx.stroke();
+
+          const textY = curY + 24;
+          ctx.fillStyle = '#64748b';
+          ctx.font = '600 13px Inter, sans-serif';
+          ctx.fillText(String(startRowNumber + i + 1), tX + 14, textY);
+
+          ctx.fillStyle = '#0f766e';
+          ctx.font = '700 13px Inter, sans-serif';
+          ctx.fillText(fitCanvasText(ctx, r.no, 92), tX + 54, textY);
+
+          ctx.fillStyle = '#0f172a';
+          ctx.font = '700 13.5px Inter, sans-serif';
+          const nameLabel = r.isAktif ? r.name : `${r.name} (Nonaktif)`;
+          ctx.fillText(fitCanvasText(ctx, nameLabel, 310), tX + 152, textY);
+
+          ctx.textAlign = 'right';
+          ctx.fillStyle = r.isPaid ? '#059669' : '#94a3b8';
+          ctx.font = r.isPaid ? '700 13px Inter, sans-serif' : '500 13px Inter, sans-serif';
+          ctx.fillText(formatRp(r.paidNow), tX + 598, textY);
+
+          ctx.fillStyle = '#0369a1';
+          ctx.font = '700 13px Inter, sans-serif';
+          ctx.fillText(formatRp(r.swYtd), tX + 754, textY);
+
+          ctx.fillStyle = '#0f172a';
+          ctx.font = '800 13.5px Inter, sans-serif';
+          ctx.fillText(formatRp(r.totalAll), tX + 914, textY);
+
+          // Status badge
+          const bx = tX + 926;
+          const by = curY + 9;
+          drawRoundedRectPath(ctx, bx, by, 68, 20, 10);
+          ctx.fillStyle = r.isPaid ? '#dcfce7' : (r.isAktif ? '#fef3c7' : '#e2e8f0');
+          ctx.fill();
+          ctx.textAlign = 'center';
+          ctx.fillStyle = r.isPaid ? '#166534' : (r.isAktif ? '#92400e' : '#475569');
+          ctx.font = '800 10.5px Inter, sans-serif';
+          ctx.fillText(r.isPaid ? 'LUNAS' : (r.isAktif ? 'BELUM' : 'NONAKTIF'), bx + 34, by + 14);
+          ctx.textAlign = 'left';
+
+          curY += ROW_H;
+        });
+      }
+
+      // Grand Total Row on last page
+      if (isLastPage) {
+        const sumFilteredMonth = filteredRows.reduce((s, r) => s + r.paidNow, 0);
+        const sumFilteredYtd = filteredRows.reduce((s, r) => s + r.swYtd, 0);
+        const sumFilteredAll = filteredRows.reduce((s, r) => s + r.totalAll, 0);
+
+        drawRoundedRectPath(ctx, tX, curY + 4, tW, 40, 8);
+        ctx.fillStyle = '#f0fdfa';
+        ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = '#5eead4';
+        ctx.stroke();
+
+        const ty = curY + 29;
+        ctx.fillStyle = '#0f766e';
+        ctx.font = '800 13px Inter, sans-serif';
+        ctx.fillText(`TOTAL (${filteredRows.length} ANGGOTA)`, tX + 14, ty);
+
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#047857';
+        ctx.fillText(formatRp(sumFilteredMonth), tX + 598, ty);
+        ctx.fillStyle = '#0369a1';
+        ctx.fillText(formatRp(sumFilteredYtd), tX + 754, ty);
+        ctx.fillStyle = '#0f766e';
+        ctx.font = '800 13.5px Inter, sans-serif';
+        ctx.fillText(formatRp(sumFilteredAll), tX + 914, ty);
+
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#0f766e';
+        ctx.font = '800 11px Inter, sans-serif';
+        ctx.fillText(listMode === 'FULL_TABLE' ? `${data.pctPaid}%` : `${filteredRows.length}`, tX + 960, ty);
+        ctx.textAlign = 'left';
+      }
+
+      // Footer
+      ctx.fillStyle = '#64748b';
+      ctx.font = '500 12.5px Inter, sans-serif';
+      ctx.fillText(`Dicetak otomatis oleh Sistem USP-PGRI Cab. Klampis pada ${new Date().toLocaleString('id-ID')} WIB`, 40, H - 30);
+      ctx.textAlign = 'right';
+      ctx.fillText(`Halaman ${pageNum} dari ${totalPages}`, W - 40, H - 30);
+      ctx.textAlign = 'left';
+
+      const dataUrl = canvas.toDataURL('image/png');
+      if (overridePage === null && el('swRecapCardPreviewImg')) {
+        el('swRecapCardPreviewImg').src = dataUrl;
+      }
+      return { dataUrl, monthLabel, targetMonthIdx, data, page: pageNum, totalPages };
+    }
+
+    function updateSwRecapPageControls(page, totalPages, fromRow, toRow, totalRows) {
+      const bar = el('swRecapPageBar');
+      const info = el('swRecapPageInfo');
+      const prevBtn = el('swRecapPrevBtn');
+      const nextBtn = el('swRecapNextBtn');
+      const dlAllBtn = el('swRecapDownloadAllBtn');
+
+      if (totalPages > 1) {
+        if (bar) bar.style.display = 'flex';
+        if (info) info.textContent = `Halaman ${page} / ${totalPages} (menampilkan anggota ${fromRow}–${toRow} dari ${totalRows})`;
+        if (prevBtn) prevBtn.disabled = page <= 1;
+        if (nextBtn) nextBtn.disabled = page >= totalPages;
+        if (dlAllBtn) {
+          dlAllBtn.style.display = 'inline-flex';
+          dlAllBtn.textContent = `📚 Unduh Semua (${totalPages} Hal.)`;
+        }
+      } else {
+        if (bar) bar.style.display = 'none';
+        if (dlAllBtn) dlAllBtn.style.display = 'none';
+      }
+    }
+
+    function buildSwRecapWaMessage(monthLabel, data) {
+      let unpaidText = '';
+      if (data.unpaidList.length > 0) {
+        const shown = data.unpaidList.slice(0, 40);
+        unpaidText =
+          `\n\n*Daftar Belum Setor (${data.unpaidList.length} Anggota):*\n` +
+          shown.map((u, idx) => `${idx + 1}. ${u.no} — ${u.name}`).join('\n') +
+          (data.unpaidList.length > shown.length ? `\n...dan ${data.unpaidList.length - shown.length} anggota lainnya.` : '');
+      } else {
+        unpaidText = `\n\n_Alhamdulillah, seluruh anggota aktif sudah menyetor SW bulan ini._`;
+      }
+
+      return (
+        `Assalamu'alaikum Wr. Wb.\n` +
+        `Yth. Bapak/Ibu Anggota *USP-PGRI Cab. Klampis*,\n\n` +
+        `Berikut *Rekap Setoran Simpanan Wajib (SW) & Total Simpanan* posisi *${monthLabel}*:\n` +
+        `- Total Setoran Bulan Aktif: *${formatRp(data.sumPaidMonth)}*\n` +
+        `- Sudah Setor: *${data.paidCount} / ${data.activeCount} anggota (${data.pctPaid}%)*\n` +
+        `- Belum Setor: *${data.unpaidCount} anggota* (Potensi: ${formatRp(data.unpaidPotential)})\n` +
+        `- Total SW Tahun Berjalan (s.d. ${monthLabel}): *${formatRp(data.sumSwYtd)}*\n` +
+        `- *Total Akumulasi Semua Simpanan: ${formatRp(data.sumAllSimpanan)}*` +
+        `${unpaidText}\n\n` +
+        `_(File Kartu Rekap PNG lengkap per anggota telah diunduh — silakan lampirkan gambar PNG kartu ini ke WA Group)._\n` +
+        `Terima kasih.`
+      );
+    }
+
+    function copySwRecapWaText() {
+      const rendered = renderSwRecapCardPng();
+      if (!rendered) return;
+      const msg = buildSwRecapWaMessage(rendered.monthLabel, rendered.data);
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(msg).then(
+          () => showToast('Teks rekap WA Group berhasil disalin ke clipboard!'),
+          () => showToast('Gagal menyalin otomatis, silakan gunakan tombol Kirim WA Group.')
+        );
+      } else {
+        showToast('Clipboard teks tidak didukung browser ini.');
+      }
+    }
+
+    function downloadSwRecapCardPng() {
+      const rendered = renderSwRecapCardPng();
+      if (!rendered) return;
+      const pageSuffix = rendered.totalPages > 1 ? `_Hal_${rendered.page}_dari_${rendered.totalPages}` : '';
+      const fileName = `Rekap_SW_USP_PGRI_${rendered.monthLabel.replace(/\s+/g, '_')}${pageSuffix}.png`;
+      const a = document.createElement('a');
+      a.href = rendered.dataUrl;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      showToast(`Kartu Rekap SW ${rendered.totalPages > 1 ? `Hal. ${rendered.page}/${rendered.totalPages} ` : ''}(${rendered.monthLabel}) berhasil diunduh!`);
+    }
+
+    function downloadAllSwRecapPages() {
+      const initial = renderSwRecapCardPng();
+      if (!initial) return;
+      const total = initial.totalPages;
+      for (let p = 1; p <= total; p++) {
+        setTimeout(() => {
+          const r = renderSwRecapCardPng(p);
+          if (!r) return;
+          const fileName = `Rekap_SW_USP_PGRI_${r.monthLabel.replace(/\s+/g, '_')}_Hal_${p}_dari_${total}.png`;
+          const a = document.createElement('a');
+          a.href = r.dataUrl;
+          a.download = fileName;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          if (p === total) {
+            renderSwRecapCardPng();
+            showToast(`Semua ${total} halaman Kartu Rekap SW (${r.monthLabel}) berhasil diunduh!`);
+          }
+        }, (p - 1) * 450);
+      }
+    }
+
+    async function sendSwRecapCardToWhatsApp() {
+      const rendered = renderSwRecapCardPng();
+      if (!rendered) return;
+      downloadSwRecapCardPng();
+
+      try {
+        const canvas = el('swRecapCardCanvas');
+        if (navigator.clipboard && window.ClipboardItem) {
+          canvas.toBlob(async (blob) => {
+            if (blob) {
+              try {
+                await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+              } catch (e) {}
+            }
+          }, 'image/png');
+        }
+      } catch (e) {}
+
+      const msg = buildSwRecapWaMessage(rendered.monthLabel, rendered.data);
+      const waUrl = `https://wa.me/?text=${encodeURIComponent(msg)}`;
+      window.open(waUrl, '_blank', 'noopener');
+      showToast(rendered.totalPages > 1
+        ? `Hal. ${rendered.page}/${rendered.totalPages} diunduh & membuka WA Group! Gunakan "Unduh Semua Hal." untuk mengirim semua halaman.`
+        : `Kartu Rekap SW diunduh & membuka WhatsApp (silakan pilih WA Group tujuan)!`);
     }
 
     /* =====================================================================
@@ -3061,7 +4317,11 @@
       }
       const date = el('loanDateInput').value || getBookMonthIsoDate(activeMonthIndex, 10);
       const startMonthIdx = Number(el('loanMonthSelect').value ?? activeMonthIndex);
-      const principal = Number(el('loanPrincipalInput').value) || 0;
+      const principal = parseRupiahInput(el('loanPrincipalInput').value);
+      if (principal < 1000) {
+        showToast('Nominal pokok pinjaman minimal Rp 1.000.');
+        return;
+      }
       const tenor = Number(el('loanTenorInput').value) || 1;
       const interestPct = Number(el('loanInterestPctInput').value) || 0;
 
@@ -3111,7 +4371,7 @@
             return `
               <tr>
                 <td>${idx + 1}</td>
-                <td><strong>${ln.memberName}</strong></td>
+                <td><strong>${escapeHtml(ln.memberName)}</strong></td>
                 <td class="tabular">${ln.date}</td>
                 <td class="tabular">${formatRp(ln.principal)}</td>
                 <td class="tabular text-green">${formatRp(bal.terbayar)}</td>
@@ -3144,8 +4404,8 @@
       el('payLoanModalSub').textContent = `${ln.memberName} — Sisa Pokok: ${formatRp(bal.sisa)}`;
       el('payLoanDate').value = getBookMonthIsoDate(activeMonthIndex, 20);
       if (el('payLoanMonthSelect')) el('payLoanMonthSelect').value = String(activeMonthIndex);
-      el('payLoanPrincipal').value = pokokPerBln;
-      el('payLoanInterest').value = jasaPerBln;
+      el('payLoanPrincipal').value = formatRupiahDigits(pokokPerBln);
+      el('payLoanInterest').value = formatRupiahDigits(jasaPerBln);
       el('payLoanTenorReduce').value = 1;
       el('payLoanModal').classList.add('open');
     }
@@ -3161,13 +4421,21 @@
       if (!ln) return;
       if (!ln.payments) ln.payments = [];
 
+      const payMonth = Number(el('payLoanMonthSelect').value ?? activeMonthIndex);
+      const balBefore = getLoanBalanceAtMonth(ln, payMonth).sisa;
+      const rawPrincipal = Math.max(0, parseRupiahInput(el('payLoanPrincipal').value));
+      const safePrincipal = Math.min(balBefore, rawPrincipal);
+      if (rawPrincipal > balBefore) {
+        showToast(`Nominal pokok disesuaikan ke sisa pokok (${formatRp(balBefore)}).`);
+      }
+
       ln.payments.push({
         id: 'LNPAY_' + Date.now(),
-        date: el('payLoanDate').value || getBookMonthIsoDate(activeMonthIndex, 20),
-        monthIdx: Number(el('payLoanMonthSelect').value ?? activeMonthIndex),
-        principal: Number(el('payLoanPrincipal').value) || 0,
-        interest: Number(el('payLoanInterest').value) || 0,
-        tenorReduce: Number(el('payLoanTenorReduce').value) || 0
+        date: el('payLoanDate').value || getBookMonthIsoDate(payMonth, 20),
+        monthIdx: payMonth,
+        principal: safePrincipal,
+        interest: Math.max(0, parseRupiahInput(el('payLoanInterest').value)),
+        tenorReduce: Math.max(0, Number(el('payLoanTenorReduce').value) || 0)
       });
 
       saveDB(db);
@@ -3184,7 +4452,7 @@
       el('editLoanMemberSelect').value = ln.memberId;
       el('editLoanDate').value = ln.date;
       el('editLoanMonthSelect').value = String(ln.startMonthIdx || 0);
-      el('editLoanPrincipal').value = ln.principal;
+      el('editLoanPrincipal').value = formatRupiahDigits(ln.principal);
       el('editLoanTenor').value = ln.tenor;
       el('editLoanInterestPct').value = ln.interestPct;
       el('editLoanModal').classList.add('open');
@@ -3207,7 +4475,7 @@
       }
       ln.date = el('editLoanDate').value;
       ln.startMonthIdx = Number(el('editLoanMonthSelect').value) || 0;
-      ln.principal = Number(el('editLoanPrincipal').value) || 0;
+      ln.principal = parseRupiahInput(el('editLoanPrincipal').value);
       ln.tenor = Number(el('editLoanTenor').value) || 1;
       ln.interestPct = Number(el('editLoanInterestPct').value) || 0;
 
@@ -3221,6 +4489,7 @@
       const db = loadDB();
       const ln = db.loans.find((x) => x.id === loanId);
       if (!ln) return;
+      if (!confirm(`Hapus data pinjaman "${ln.memberName}" (${formatRp(ln.principal)})?`)) return;
       db.loans = db.loans.filter((x) => x.id !== loanId);
       saveDB(db);
       refreshAllViews();
@@ -3230,21 +4499,43 @@
     /* =====================================================================
        MODUL 4: SISA PINJAMAN OKTOBER & DATA PEMINJAM LUNAS
        ===================================================================== */
-    function getEffectiveSisaOktPayments(rec) {
+    function getEffectiveSisaOktPayments(rec, isInLunasList = false) {
       const existing = Array.isArray(rec.payments) ? rec.payments : [];
-      if (existing.length > 0) return existing;
-      const isSettled = (Number(rec.sisaTenorAwal) || 0) <= 0 || Number(rec.totalPokokTerbayar) > 0;
+      if (existing.length > 0) {
+        if (!isInLunasList) return existing;
+        // Jika sudah berada di Data Peminjam Lunas namun ada sisa pokok yang belum tercatat di payments,
+        // tambahkan entri pelunasan otomatis agar 100% masuk Buku Kas.
+        const paidP = existing.reduce((s, p) => s + (Number(p.principal) || 0), 0);
+        const sisaAwal = Number(rec.sisaAwal) || 0;
+        if (sisaAwal > paidP) {
+          return [
+            ...existing,
+            {
+              id: `OKTPAY_AUTO_REM_${rec.id}`,
+              date: rec.lunasDate || getBookMonthIsoDate(Number(rec.lunasMonthIdx ?? activeMonthIndex) || 0, 15),
+              monthIdx: Number(rec.lunasMonthIdx ?? activeMonthIndex) || 0,
+              principal: sisaAwal - paidP,
+              interest: 0,
+              tenorReduce: 0,
+              isAutoLunas: true
+            }
+          ];
+        }
+        return existing;
+      }
+      const isSettled = isInLunasList || (Number(rec.sisaTenorAwal) || 0) <= 0 || Number(rec.totalPokokTerbayar) > 0;
       if (!isSettled) return [];
       const principalAmt = Number(rec.totalPokokTerbayar) || Number(rec.sisaAwal) || 0;
       const interestAmt = Number(rec.totalJasaDibayar) || Number(rec.totalJasa) || 0;
       if (principalAmt <= 0 && interestAmt <= 0) return [];
       return [{
         id: `OKTPAY_AUTO_${rec.id}`,
-        date: rec.lunasDate || getBookMonthIsoDate(Number(rec.lunasMonthIdx) || 0, 15),
-        monthIdx: Number(rec.lunasMonthIdx) || 0,
+        date: rec.lunasDate || getBookMonthIsoDate(Number(rec.lunasMonthIdx ?? activeMonthIndex) || 0, 15),
+        monthIdx: Number(rec.lunasMonthIdx ?? activeMonthIndex) || 0,
         principal: principalAmt,
         interest: interestAmt,
-        tenorReduce: Number(rec.sisaTenorAwal) || 0
+        tenorReduce: Number(rec.sisaTenorAwal) || 0,
+        isAutoLunas: true
       }];
     }
 
@@ -3280,8 +4571,14 @@
 
       let totalPokokTerbayar = 0;
       let totalJasaTerbayar = 0;
-      [...activeList, ...lunasList].forEach((rec) => {
-        getEffectiveSisaOktPayments(rec).forEach((p) => {
+      activeList.forEach((rec) => {
+        getEffectiveSisaOktPayments(rec, false).forEach((p) => {
+          totalPokokTerbayar += Number(p.principal) || 0;
+          totalJasaTerbayar += Number(p.interest) || 0;
+        });
+      });
+      lunasList.forEach((rec) => {
+        getEffectiveSisaOktPayments(rec, true).forEach((p) => {
           totalPokokTerbayar += Number(p.principal) || 0;
           totalJasaTerbayar += Number(p.interest) || 0;
         });
@@ -3308,14 +4605,14 @@
                 <tr>
                   <td><input type="checkbox" ${checked} onchange="toggleSelectSisaOkt('${rec.id}', this.checked)" /></td>
                   <td>${idx + 1}</td>
-                  <td><strong>${rec.name}</strong></td>
+                  <td><strong>${escapeHtml(rec.name)}</strong></td>
                   <td class="tabular">${formatRp(rec.sisaAwal)}</td>
                   <td class="tabular">
                     <span class="text-red">${formatRp(bal.sisa)}</span>
                     ${bayarBlnIni > 0 ? `<div style="font-size:11px" class="text-green">Bayar bln ini: -${formatRp(bayarBlnIni)}</div>` : ''}
                   </td>
                   <td class="tabular"><strong>${bal.remTenor} bln</strong></td>
-                  <td>${rec.jenis || 'Jangka Pendek'}</td>
+                  <td>${escapeHtml(rec.jenis || 'Jangka Pendek')}</td>
                   <td class="tabular">${formatRp(rec.totalJasa || 0)}</td>
                   <td class="tabular text-green">${formatRp(bal.paidInterest)}</td>
                   <td>
@@ -3328,6 +4625,7 @@
                   <td>
                     <div style="display:flex;gap:6px">
                       <button type="button" class="btn btn-primary btn-sm" onclick="openPaySisaOktModal('${rec.id}')">Catat Bayar</button>
+                      <button type="button" class="btn btn-warning-soft btn-sm" onclick="markSisaOktPaidOff('${rec.id}')" title="Lunasi penuh & langsung masuk Buku Kas">Lunasi</button>
                       <button type="button" class="btn btn-danger-soft btn-sm" onclick="deleteSisaOkt('${rec.id}')">&#10005;</button>
                     </div>
                   </td>
@@ -3341,18 +4639,18 @@
       if (lunasBody) {
         lunasBody.innerHTML = lunasList.length
           ? lunasList.map((rec, idx) => {
-              const effPayments = getEffectiveSisaOktPayments(rec);
+              const effPayments = getEffectiveSisaOktPayments(rec, true);
               const pokokPaid = effPayments.reduce((s, p) => s + (Number(p.principal) || 0), 0);
               const jasaPaid = effPayments.reduce((s, p) => s + (Number(p.interest) || 0), 0);
               return `
                 <tr>
                   <td>${idx + 1}</td>
-                  <td><strong>${rec.name}</strong></td>
+                  <td><strong>${escapeHtml(rec.name)}</strong></td>
                   <td class="tabular">${formatRp(rec.sisaAwal)}</td>
                   <td class="tabular text-green">${formatRp(pokokPaid)}</td>
                   <td class="tabular text-green">${formatRp(jasaPaid)}</td>
                   <td>${rec.lunasMonthLabel || getBookMonthLabelWithYear(activeMonthIndex)}</td>
-                  <td><span class="badge badge-success">&#9989; LUNAS</span></td>
+                  <td><span class="badge badge-success">&#9989; LUNAS &bull; Masuk Kas</span></td>
                 </tr>
               `;
             }).join('')
@@ -3384,6 +4682,9 @@
 
     function deleteSisaOkt(id) {
       const db = loadDB();
+      const rec = (db.sisaOktoberRecords || []).find((x) => x.id === id);
+      if (!rec) return;
+      if (!confirm(`Hapus data sisa pinjaman Oktober "${rec.name}" (${formatRp(rec.sisaAwal)})?`)) return;
       db.sisaOktoberRecords = (db.sisaOktoberRecords || []).filter((x) => x.id !== id);
       selectedSisaOktIds.delete(id);
       saveDB(db);
@@ -3403,10 +4704,10 @@
       e.preventDefault();
       const db = loadDB();
       const name = el('newOktName').value.trim();
-      const sisaAwal = Number(el('newOktSisaAwal').value) || 0;
+      const sisaAwal = parseRupiahInput(el('newOktSisaAwal').value);
       const sisaTenorAwal = Number(el('newOktTenor').value) || 0;
       const jenis = el('newOktJenis').value || 'Jangka Pendek';
-      const totalJasa = Number(el('newOktJasa').value) || 0;
+      const totalJasa = parseRupiahInput(el('newOktJasa').value);
 
       const rec = {
         id: 'OKT_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
@@ -3454,10 +4755,43 @@
       el('paySisaOktSub').textContent = `${rec.name} — Sisa Pokok: ${formatRp(bal.sisa)} (${bal.remTenor} bln)`;
       el('paySisaOktDate').value = getBookMonthIsoDate(activeMonthIndex, 20);
       if (el('payMonthSelect')) el('payMonthSelect').value = String(activeMonthIndex);
-      el('paySisaOktPrincipal').value = cicilanPokok;
-      el('paySisaOktInterest').value = cicilanJasa;
+      el('paySisaOktPrincipal').value = formatRupiahDigits(cicilanPokok);
+      el('paySisaOktInterest').value = formatRupiahDigits(cicilanJasa);
       el('paySisaOktTenorReduce').value = bal.remTenor > 0 ? 1 : 0;
       el('paySisaOktModal').classList.add('open');
+    }
+
+    function markSisaOktPaidOff(id) {
+      const db = loadDB();
+      const idx = (db.sisaOktoberRecords || []).findIndex((x) => x.id === id);
+      if (idx === -1) return;
+      const rec = db.sisaOktoberRecords[idx];
+      const bal = getSisaOktBalanceAtMonth(rec, activeMonthIndex);
+      const sisaJasa = Math.max(0, (Number(rec.totalJasa) || 0) - bal.paidInterest);
+      const totalPelunasan = bal.sisa + sisaJasa;
+      if (!confirm(`Tandai LUNAS "${rec.name}"?
+Pokok: ${formatRp(bal.sisa)} + Jasa: ${formatRp(sisaJasa)} = ${formatRp(totalPelunasan)}
+Otomatis masuk ke Buku Kas Umum.`)) return;
+
+      if (!rec.payments) rec.payments = [];
+      rec.payments.push({
+        id: 'OKTPAY_LUNAS_' + Date.now(),
+        date: getBookMonthIsoDate(activeMonthIndex, 20),
+        monthIdx: activeMonthIndex,
+        principal: bal.sisa,
+        interest: sisaJasa,
+        tenorReduce: bal.remTenor
+      });
+      rec.lunasMonthIdx = activeMonthIndex;
+      rec.lunasDate = getBookMonthIsoDate(activeMonthIndex, 20);
+      rec.lunasMonthLabel = getBookMonthLabelWithYear(activeMonthIndex);
+      db.sisaOktoberLunas.push(rec);
+      db.sisaOktoberRecords.splice(idx, 1);
+      selectedSisaOktIds.delete(rec.id);
+
+      saveDB(db);
+      refreshAllViews();
+      showToast(`${rec.name} ditandai LUNAS — ${formatRp(totalPelunasan)} otomatis masuk ke Buku Kas Umum!`);
     }
 
     function closePaySisaOktModal() {
@@ -3479,18 +4813,20 @@
         id: 'OKTPAY_' + Date.now(),
         date: el('paySisaOktDate').value || getBookMonthIsoDate(mIdx, 20),
         monthIdx: mIdx,
-        principal: Number(el('paySisaOktPrincipal').value) || 0,
-        interest: Number(el('paySisaOktInterest').value) || 0,
+        principal: parseRupiahInput(el('paySisaOktPrincipal').value),
+        interest: parseRupiahInput(el('paySisaOktInterest').value),
         tenorReduce: Number(el('paySisaOktTenorReduce').value) || 0
       });
 
       const after = getSisaOktBalanceAtMonth(rec, mIdx);
       if (after.remTenor <= 0 || after.sisa <= 0) {
+        rec.lunasMonthIdx = mIdx;
+        rec.lunasDate = el('paySisaOktDate').value || getBookMonthIsoDate(mIdx, 20);
         rec.lunasMonthLabel = getBookMonthLabelWithYear(mIdx);
         db.sisaOktoberLunas.push(rec);
         db.sisaOktoberRecords.splice(idx, 1);
         selectedSisaOktIds.delete(rec.id);
-        showToast(`${rec.name} LUNAS & dipindahkan ke Data Peminjam Lunas!`);
+        showToast(`${rec.name} LUNAS & otomatis masuk ke Buku Kas Umum!`);
       } else {
         showToast(`Pembayaran sisa Oktober ${rec.name} tercatat ke Buku Kas.`);
       }
@@ -3531,8 +4867,8 @@
           <tr data-bulk-id="${rec.id}">
             <td><strong>${rec.name}</strong></td>
             <td class="tabular text-red">${formatRp(bal.sisa)} (${bal.remTenor} bln)</td>
-            <td><input type="number" class="form-control bulk-pokok" style="width:120px;padding:5px 8px" value="${pokokVal}" min="0" /></td>
-            <td><input type="number" class="form-control bulk-jasa" style="width:110px;padding:5px 8px" value="${jasaVal}" min="0" /></td>
+            <td><input type="text" inputmode="numeric" data-rupiah="1" class="form-control tabular bulk-pokok" style="width:125px;padding:5px 8px" value="${formatRupiahDigits(pokokVal)}" /></td>
+            <td><input type="text" inputmode="numeric" data-rupiah="1" class="form-control tabular bulk-jasa" style="width:115px;padding:5px 8px" value="${formatRupiahDigits(jasaVal)}" /></td>
             <td><input type="number" class="form-control bulk-tenor" style="width:70px;padding:5px 8px" value="${tenorVal}" min="0" /></td>
           </tr>
         `;
@@ -3548,8 +4884,8 @@
 
       rows.forEach((tr) => {
         const id = tr.dataset.bulkId;
-        const pokok = Number(tr.querySelector('.bulk-pokok')?.value) || 0;
-        const jasa = Number(tr.querySelector('.bulk-jasa')?.value) || 0;
+        const pokok = parseRupiahInput(tr.querySelector('.bulk-pokok')?.value);
+        const jasa = parseRupiahInput(tr.querySelector('.bulk-jasa')?.value);
         const tenorReduce = Number(tr.querySelector('.bulk-tenor')?.value) || 0;
         if (pokok <= 0 && jasa <= 0 && tenorReduce <= 0) return;
 
@@ -3569,6 +4905,8 @@
 
         const after = getSisaOktBalanceAtMonth(rec, mIdx);
         if (after.remTenor <= 0 || after.sisa <= 0) {
+          rec.lunasMonthIdx = mIdx;
+          rec.lunasDate = dateStr;
           rec.lunasMonthLabel = getBookMonthLabelWithYear(mIdx);
           db.sisaOktoberLunas.push(rec);
           db.sisaOktoberRecords.splice(idx, 1);
@@ -3731,9 +5069,9 @@
         });
       });
 
-      // 3. Pembayaran Sisa Pinjaman Oktober (Aktif & Lunas)
-      [...(db.sisaOktoberRecords || []), ...(db.sisaOktoberLunas || [])].forEach((rec) => {
-        getEffectiveSisaOktPayments(rec).forEach((p) => {
+      // 3. Pembayaran Sisa Pinjaman Oktober (Aktif & Lunas — Otomatis Masuk Kas)
+      (db.sisaOktoberRecords || []).forEach((rec) => {
+        getEffectiveSisaOktPayments(rec, false).forEach((p) => {
           const totalBayar = (Number(p.principal) || 0) + (Number(p.interest) || 0);
           if (totalBayar > 0) {
             autoEntries.push({
@@ -3744,6 +5082,22 @@
               type: 'IN',
               amount: totalBayar,
               desc: `Bayar Sisa Pinjaman Okt (${rec.name}) — Pokok ${formatRp(p.principal)} + Jasa ${formatRp(p.interest)}`
+            });
+          }
+        });
+      });
+      (db.sisaOktoberLunas || []).forEach((rec) => {
+        getEffectiveSisaOktPayments(rec, true).forEach((p) => {
+          const totalBayar = (Number(p.principal) || 0) + (Number(p.interest) || 0);
+          if (totalBayar > 0) {
+            autoEntries.push({
+              id: `OKT_IN_${p.id}`,
+              source: 'AUTO',
+              subSource: 'SISA_OKT',
+              date: p.date || getBookMonthIsoDate(Number(p.monthIdx) || 0, 20),
+              type: 'IN',
+              amount: totalBayar,
+              desc: `Pelunasan Sisa Pinjaman Okt (${rec.name}) — Pokok ${formatRp(p.principal)} + Jasa ${formatRp(p.interest)}`
             });
           }
         });
@@ -3812,7 +5166,7 @@
         date: el('kasDateInput').value || getBookMonthIsoDate(activeMonthIndex, 15),
         type: el('kasTypeInput').value || 'IN',
         category: el('kasCategoryInput').value || 'OPERASIONAL',
-        amount: Number(el('kasAmountInput').value) || 0,
+        amount: parseRupiahInput(el('kasAmountInput').value),
         desc: el('kasDescInput').value.trim()
       });
       saveDB(db);
@@ -3857,7 +5211,7 @@
             <td class="tabular">${item.date}</td>
             <td><span class="badge ${item.source === 'AUTO' ? 'badge-info' : 'badge-neutral'}">${item.source === 'AUTO' ? 'Otomatis' : 'Manual'}</span></td>
             <td><span class="badge ${item.type === 'IN' ? 'badge-success' : 'badge-danger'}">${item.type === 'IN' ? 'MASUK' : 'KELUAR'}</span></td>
-            <td>${item.desc}</td>
+            <td>${escapeHtml(item.desc)}</td>
             <td class="tabular text-green">${item.type === 'IN' ? formatRp(amt) : '-'}</td>
             <td class="tabular text-red">${item.type === 'OUT' ? formatRp(amt) : '-'}</td>
             <td class="tabular"><strong>${formatRp(runningBalance)}</strong></td>
@@ -3888,8 +5242,11 @@
       el('editKasSource').value = source;
       el('editKasDate').value = item.date;
       el('editKasType').value = item.type;
-      el('editKasAmount').value = item.amount;
+      el('editKasAmount').value = formatRupiahDigits(item.amount);
       el('editKasDesc').value = item.desc;
+      if (source === 'AUTO') {
+        showToast('Perhatian: mengedit entri Otomatis hanya mengubah tampilan Buku Kas, tidak mengubah data sumber SW/Pinjaman.');
+      }
       el('editKasModal').classList.add('open');
     }
 
@@ -3905,7 +5262,7 @@
       const payload = {
         date: el('editKasDate').value,
         type: el('editKasType').value,
-        amount: Number(el('editKasAmount').value) || 0,
+        amount: parseRupiahInput(el('editKasAmount').value),
         desc: el('editKasDesc').value.trim()
       };
 
@@ -3925,6 +5282,9 @@
 
     function deleteManualKasEntry(id) {
       const db = loadDB();
+      const entry = (db.kasManualEntries || []).find((x) => x.id === id);
+      if (!entry) return;
+      if (!confirm(`Hapus transaksi kas manual "${entry.desc}" (${formatRp(entry.amount)})?`)) return;
       db.kasManualEntries = (db.kasManualEntries || []).filter((x) => x.id !== id);
       saveDB(db);
       refreshAllViews();
@@ -3964,8 +5324,13 @@
       const monthName = getBookMonthLabelWithYear(activeMonthIndex);
 
       let totalSimpanan = 0;
+      let swActiveMonth = 0;
+      let swActivePaidCount = 0;
       (db.members || []).forEach((m) => {
         totalSimpanan += getMemberTotalSimpanan(m, activeMonthIndex);
+        const amtNow = Number((m.swMonthly || {})[String(activeMonthIndex)]) || 0;
+        swActiveMonth += amtNow;
+        if (amtNow > 0) swActivePaidCount++;
       });
 
       let piutangBaru = 0;
@@ -3991,6 +5356,12 @@
       const tbody = el('dashSummaryTableBody');
       if (tbody) {
         tbody.innerHTML = `
+          <tr>
+            <td><strong>Jumlah Setoran SW Bulan Aktif</strong></td>
+            <td>Total SW masuk pada ${monthName} (${swActivePaidCount} anggota setor)</td>
+            <td class="tabular text-green"><strong>${formatRp(swActiveMonth)}</strong></td>
+            <td><button class="btn btn-primary btn-sm" onclick="switchView('simpanan')">Buka SW</button></td>
+          </tr>
           <tr>
             <td><strong>Total Akumulasi Simpanan Anggota</strong></td>
             <td>Simpanan Okt tahun lalu + setoran SW s.d. ${monthName}</td>
@@ -4090,6 +5461,16 @@
             <td><strong>Jumlah keseluruhan aset aktif (${monthName})</strong></td>
             <td class="tabular text-teal"><strong>${formatRp(totalAset)}</strong></td>
           </tr>
+          <tr>
+            <td><strong>Kewajiban Simpanan Anggota</strong></td>
+            <td>Saldo simpanan yang menjadi hak anggota</td>
+            <td class="tabular">${formatRp(totalSimpanan)}</td>
+          </tr>
+          <tr>
+            <td><strong>Selisih (Aset Bersih di Atas Simpanan)</strong></td>
+            <td>Estimasi cadangan, jasa &amp; SHU berjalan</td>
+            <td class="tabular ${totalAset - totalSimpanan >= 0 ? 'text-green' : 'text-red'}"><strong>${formatRp(totalAset - totalSimpanan)}</strong></td>
+          </tr>
         `;
       }
     }
@@ -4108,7 +5489,7 @@
 
       let jasaSisaOkt = 0;
       [...(db.sisaOktoberRecords || []), ...(db.sisaOktoberLunas || [])].forEach((rec) => {
-        const paidJasa = (rec.payments || []).reduce((s, p) => s + (Number(p.interest) || 0), 0);
+        const paidJasa = getEffectiveSisaOktPayments(rec).reduce((s, p) => s + (Number(p.interest) || 0), 0);
         jasaSisaOkt += paidJasa;
         const key = String(rec.name || '').trim().toLowerCase();
         memberJasaMap[key] = (memberJasaMap[key] || 0) + paidJasa;
@@ -4153,8 +5534,8 @@
               const shuPinjam = totalPendapatanJasa > 0 ? Math.round((jasaPaid / totalPendapatanJasa) * posJasaAnggota) : 0;
               return `
                 <tr>
-                  <td><strong>${m.no}</strong></td>
-                  <td><strong>${m.name}</strong></td>
+                  <td><strong>${escapeHtml(m.no)}</strong></td>
+                  <td><strong>${escapeHtml(m.name)}</strong></td>
                   <td class="tabular">${formatRp(simp)}</td>
                   <td class="tabular text-blue">${formatRp(shuModal)}</td>
                   <td class="tabular text-teal">${formatRp(shuPinjam)}</td>
@@ -4166,14 +5547,47 @@
       }
     }
 
+    function buildShuRows(db) {
+      let jasaPinjamanBaru = 0;
+      const memberJasaMap = {};
+      (db.loans || []).forEach((ln) => {
+        const paidJasa = (ln.payments || []).reduce((s, p) => s + (Number(p.interest) || 0), 0);
+        jasaPinjamanBaru += paidJasa;
+        const key = String(ln.memberName || '').trim().toLowerCase();
+        memberJasaMap[key] = (memberJasaMap[key] || 0) + paidJasa;
+      });
+      let jasaSisaOkt = 0;
+      [...(db.sisaOktoberRecords || []), ...(db.sisaOktoberLunas || [])].forEach((rec) => {
+        const paidJasa = getEffectiveSisaOktPayments(rec).reduce((s, p) => s + (Number(p.interest) || 0), 0);
+        jasaSisaOkt += paidJasa;
+        const key = String(rec.name || '').trim().toLowerCase();
+        memberJasaMap[key] = (memberJasaMap[key] || 0) + paidJasa;
+      });
+      const totalPendapatanJasa = jasaPinjamanBaru + jasaSisaOkt;
+      const posJasaModal = Math.round(totalPendapatanJasa * 0.25);
+      const posJasaAnggota = Math.round(totalPendapatanJasa * 0.20);
+      const totalAllSimpanan = (db.members || []).reduce((s, m) => s + getMemberTotalSimpanan(m, 11), 0);
+
+      return (db.members || []).map((m) => {
+        const simp = getMemberTotalSimpanan(m, 11);
+        const jasaPaid = memberJasaMap[String(m.name || '').trim().toLowerCase()] || 0;
+        const shuModal = totalAllSimpanan > 0 ? Math.round((simp / totalAllSimpanan) * posJasaModal) : 0;
+        const shuPinjam = totalPendapatanJasa > 0 ? Math.round((jasaPaid / totalPendapatanJasa) * posJasaAnggota) : 0;
+        return {
+          'No. Anggota': m.no,
+          'Nama Anggota': m.name,
+          'Total Simpanan': simp,
+          'Jasa Pinjaman Dibayar': jasaPaid,
+          'Jasa Modal (25%)': shuModal,
+          'Jasa Anggota / Pinjaman (20%)': shuPinjam,
+          'Total SHU Diterima': shuModal + shuPinjam
+        };
+      });
+    }
+
     function exportShuExcel() {
       const db = loadDB();
-      const rows = (db.members || []).map((m) => ({
-        'No. Anggota': m.no,
-        'Nama Anggota': m.name,
-        'Total Simpanan': getMemberTotalSimpanan(m, 11)
-      }));
-      const ws = XLSX.utils.json_to_sheet(rows);
+      const ws = XLSX.utils.json_to_sheet(buildShuRows(db));
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, 'Pembagian_SHU');
       XLSX.writeFile(wb, `Pembagian_SHU_USP_PGRI_${currentBookYear}.xlsx`);
@@ -4189,20 +5603,68 @@
         'Nama Lengkap': m.name,
         'Unit Kerja': m.unit || '',
         'No. HP': m.phone || '',
+        'Kelompok WA': m.groupKey || '',
         'Tarif SW': m.swRate || 50000,
+        'Status': m.status || 'Aktif',
         'Simpanan Per Okt Thn Sebelumnya': m.initialSimpanan || 0,
         'Total Simpanan': getMemberTotalSimpanan(m, 11)
       })));
       XLSX.utils.book_append_sheet(wb, sheetAnggota, 'Data_Anggota');
 
+      const sheetSw = XLSX.utils.json_to_sheet((db.members || []).map((m) => {
+        const row = { 'No. Anggota': m.no, 'Nama Lengkap': m.name, 'Saldo Awal Okt': m.initialSimpanan || 0 };
+        BOOK_MONTHS.forEach((b, idx) => { row[b] = Number((m.swMonthly || {})[String(idx)]) || 0; });
+        row['Total Simpanan'] = getMemberTotalSimpanan(m, 11);
+        return row;
+      }));
+      XLSX.utils.book_append_sheet(wb, sheetSw, 'Simpanan_Wajib');
+
+      const sheetLoans = XLSX.utils.json_to_sheet((db.loans || []).map((ln) => {
+        const bal = getLoanBalanceAtMonth(ln, activeMonthIndex);
+        return {
+          'Nama Peminjam': ln.memberName,
+          'Tanggal Cair': ln.date,
+          'Pokok Awal': ln.principal,
+          'Tenor (Bln)': ln.tenor,
+          'Jasa (%)': ln.interestPct,
+          'Pokok Terbayar': bal.terbayar,
+          'Sisa Pokok': bal.sisa
+        };
+      }));
+      XLSX.utils.book_append_sheet(wb, sheetLoans, 'Pinjaman');
+
+      const sheetOkt = XLSX.utils.json_to_sheet([...(db.sisaOktoberRecords || []), ...(db.sisaOktoberLunas || [])].map((rec) => {
+        const bal = getSisaOktBalanceAtMonth(rec, activeMonthIndex);
+        return {
+          'Nama Peminjam': rec.name,
+          'Sisa Awal Okt': rec.sisaAwal,
+          'Sisa Posisi Bulan Aktif': bal.sisa,
+          'Sisa Tenor': bal.remTenor,
+          'Jenis Pinjaman': rec.jenis || 'Jangka Pendek',
+          'Total Jasa 10%': rec.totalJasa || 0,
+          'Jasa Dibayar': bal.paidInterest,
+          'Status': bal.sisa <= 0 || bal.remTenor <= 0 ? 'LUNAS' : 'AKTIF'
+        };
+      }));
+      XLSX.utils.book_append_sheet(wb, sheetOkt, 'Sisa_Pinjaman_Okt');
+
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(buildShuRows(db)), 'Pembagian_SHU');
+
       const kas = buildUnifiedKasEntries(db);
-      const sheetKas = XLSX.utils.json_to_sheet(kas.entries.map((k) => ({
-        'Tanggal': k.date,
-        'Sumber': k.source,
-        'Jenis': k.type,
-        'Uraian': k.desc,
-        'Nominal': k.amount
-      })));
+      let running = 0;
+      const sheetKas = XLSX.utils.json_to_sheet(kas.entries.map((k) => {
+        const amt = Number(k.amount) || 0;
+        if (k.type === 'IN') running += amt; else running -= amt;
+        return {
+          'Tanggal': k.date,
+          'Sumber': k.source,
+          'Jenis': k.type,
+          'Uraian': k.desc,
+          'Masuk': k.type === 'IN' ? amt : 0,
+          'Keluar': k.type === 'OUT' ? amt : 0,
+          'Saldo': running
+        };
+      }));
       XLSX.utils.book_append_sheet(wb, sheetKas, 'Buku_Kas');
 
       XLSX.writeFile(wb, `Laporan_Lengkap_USP_PGRI_${currentBookYear}.xlsx`);
@@ -4234,13 +5696,12 @@
       const fileName = `Backup_USP_PGRI_${currentBookYear}_${currentMode}_${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.json`;
 
       const history = JSON.parse(localStorage.getItem('usp_pgri_gdrive_history') || '[]');
-      let statusLabel = 'Tersimpan ke Google Drive';
+      let statusLabel = 'Gagal Kirim (Cek URL GAS)';
 
       try {
-        await fetch(gasUrl, {
+        const resp = await fetch(gasUrl, {
           method: 'POST',
-          mode: 'no-cors',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify({
             action: 'backup',
             folderId,
@@ -4250,8 +5711,15 @@
             data: db
           })
         });
+        let parsed = null;
+        try { parsed = await resp.json(); } catch (e) {}
+        if (resp.ok && (!parsed || parsed.ok !== false)) {
+          statusLabel = 'Tersimpan ke Google Drive';
+        } else {
+          statusLabel = `Gagal (HTTP ${resp.status})`;
+        }
       } catch (err) {
-        statusLabel = 'Tercatat Lokal (Cek Koneksi GAS)';
+        statusLabel = 'Tersimpan Lokal (Cek CORS/Koneksi GAS)';
       }
 
       history.unshift({
@@ -4261,7 +5729,13 @@
         status: statusLabel,
         snapshot: db
       });
-      localStorage.setItem('usp_pgri_gdrive_history', JSON.stringify(history.slice(0, 15)));
+      try {
+        localStorage.setItem('usp_pgri_gdrive_history', JSON.stringify(history.slice(0, 5)));
+      } catch (quotaErr) {
+        // Jika kuota localStorage penuh, simpan metadata tanpa duplikasi snapshot penuh
+        const slim = history.slice(0, 5).map(({ snapshot, ...rest }) => rest);
+        localStorage.setItem('usp_pgri_gdrive_history', JSON.stringify(slim));
+      }
       if (el('gdriveLastStatusText')) {
         el('gdriveLastStatusText').textContent = `Status Backup Terakhir: ${statusLabel} pada ${new Date().toLocaleString('id-ID')} WIB`;
       }
@@ -4276,10 +5750,10 @@
       tbody.innerHTML = history.length
         ? history.map((h, idx) => `
             <tr>
-              <td class="tabular">${h.time}</td>
-              <td>${h.info}</td>
-              <td><code>${h.folderId}</code></td>
-              <td><span class="badge badge-success">${h.status}</span></td>
+              <td class="tabular">${escapeHtml(h.time)}</td>
+              <td>${escapeHtml(h.info)}</td>
+              <td><code>${escapeHtml(h.folderId)}</code></td>
+              <td><span class="badge ${String(h.status || '').toLowerCase().includes('gagal') || String(h.status || '').toLowerCase().includes('lokal') ? 'badge-warning' : 'badge-success'}">${escapeHtml(h.status)}</span></td>
               <td><button type="button" class="btn btn-sm" onclick="restoreDriveHistoryItem(${idx})">Restore</button></td>
             </tr>
           `).join('')
@@ -4342,10 +5816,11 @@
       refreshDriveScheduleUi();
     }
 
-    window.addEventListener('DOMContentLoaded', () => {
+    window.addEventListener('DOMContentLoaded', async () => {
       startLiveClock();
       refreshAllViews();
-      syncFirebaseNow(true);
+      await pullFromFirebaseNow(true);
+      attachFirebaseRealtimeListener();
     });
   </script>
 </body>
