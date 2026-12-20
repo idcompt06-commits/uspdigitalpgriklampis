@@ -1531,8 +1531,8 @@
 
             <div class="form-grid" style="margin-bottom:16px">
               <div class="form-group">
-                <label>Folder ID Google Drive Tujuan</label>
-                <input type="text" id="gdriveFolderIdInput" class="form-control" value="1Q9_6wrEIzjrI1KizWrTyDHlunrAbtlrO" readonly />
+                <label>Folder ID Google Drive Tujuan (Tertanam Permanen)</label>
+                <input type="text" id="gdriveFolderIdInput" class="form-control" value="1Q9_6wrEIzjrI1KizWrTyDHlunrAbtlrO" readonly style="background:var(--bg-subtle);font-weight:700" />
               </div>
               <div class="form-group">
                 <label>URL Google Apps Script (GAS Web App)</label>
@@ -1551,6 +1551,7 @@
             <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:18px">
               <button type="button" class="btn btn-primary" onclick="triggerTestAutoBackupDrive(false)">&#9729;&#65039; Backup Manual ke Google Drive Sekarang</button>
               <button type="button" class="btn" onclick="downloadLocalJsonBackup()">&#128190; Unduh File Cadangan (.json)</button>
+              <button type="button" class="btn" onclick="copyGasBackupScript()">&#128203; Salin Kode Apps Script</button>
               <label class="btn btn-warning-soft" style="cursor:pointer">
                 &#128228; Restore dari File (.json)
                 <input type="file" accept=".json" style="display:none" onchange="restoreFromJsonFile(event)" />
@@ -2021,6 +2022,7 @@
     };
 
     const GDRIVE_TARGET_FOLDER_ID = "1Q9_6wrEIzjrI1KizWrTyDHlunrAbtlrO";
+    const GDRIVE_TARGET_FOLDER_URL = "https://drive.google.com/drive/folders/1Q9_6wrEIzjrI1KizWrTyDHlunrAbtlrO?usp=sharing";
     const DEFAULT_GAS_WEBAPP_URL = "https://script.google.com/macros/s/AKfycbyeDo4fmDPVQ6dHrUf53AGtgeyMUQw38C-0v6j0HGUyxzJ27ah6T9ENbX556Hjid1s7/exec";
 
     let firebaseDb = null;
@@ -2198,9 +2200,20 @@
         syncFirebaseNow(true, true);
       }
       const sched = localStorage.getItem('usp_pgri_gdrive_schedule') || 'on_change';
-      if (!skipAutoDrive && !isApplyingRemoteUpdate && sched === 'on_change') {
-        clearTimeout(window._autoDriveDebounce);
-        window._autoDriveDebounce = setTimeout(() => triggerTestAutoBackupDrive(true), 2500);
+      if (!skipAutoDrive && !isApplyingRemoteUpdate) {
+        if (sched === 'on_change') {
+          clearTimeout(window._autoDriveDebounce);
+          window._autoDriveDebounce = setTimeout(() => triggerTestAutoBackupDrive(true), 2500);
+        } else if (sched === 'daily') {
+          const todayIso = new Date().toISOString().slice(0, 10);
+          if (localStorage.getItem('usp_pgri_gdrive_last_daily') !== todayIso) {
+            clearTimeout(window._autoDriveDebounce);
+            window._autoDriveDebounce = setTimeout(() => {
+              localStorage.setItem('usp_pgri_gdrive_last_daily', todayIso);
+              triggerTestAutoBackupDrive(true);
+            }, 2500);
+          }
+        }
       }
     }
 
@@ -5705,18 +5718,28 @@ Otomatis masuk ke Buku Kas Umum.`)) return;
           body: JSON.stringify({
             action: 'backup',
             folderId,
+            folderUrl: GDRIVE_TARGET_FOLDER_URL,
             fileName,
             bookYear: currentBookYear,
             mode: currentMode,
             data: db
           })
         });
+        const rawText = await resp.text();
         let parsed = null;
-        try { parsed = await resp.json(); } catch (e) {}
-        if (resp.ok && (!parsed || parsed.ok !== false)) {
+        try { parsed = JSON.parse(rawText); } catch (e) {}
+        if (resp.ok && parsed && (parsed.ok === true || parsed.status === 'ok' || parsed.success === true)) {
+          statusLabel = 'Tersimpan ke Google Drive';
+        } else if (resp.ok && !parsed && rawText && !rawText.includes('<!DOCTYPE html>')) {
           statusLabel = 'Tersimpan ke Google Drive';
         } else {
-          statusLabel = `Gagal (HTTP ${resp.status})`;
+          const detail = (parsed && (parsed.error || parsed.message || parsed.msg))
+            ? String(parsed.error || parsed.message || parsed.msg).slice(0, 80)
+            : (rawText && rawText.includes('<!DOCTYPE html>')
+              ? 'Response HTML (cek izin akses Anyone di GAS)'
+              : `HTTP ${resp.status}`);
+          statusLabel = `Gagal: ${detail}`;
+          console.warn('GAS Backup Response:', resp.status, rawText);
         }
       } catch (err) {
         statusLabel = 'Tersimpan Lokal (Cek CORS/Koneksi GAS)';
@@ -5736,11 +5759,16 @@ Otomatis masuk ke Buku Kas Umum.`)) return;
         const slim = history.slice(0, 5).map(({ snapshot, ...rest }) => rest);
         localStorage.setItem('usp_pgri_gdrive_history', JSON.stringify(slim));
       }
+      const isOk = statusLabel === 'Tersimpan ke Google Drive';
       if (el('gdriveLastStatusText')) {
-        el('gdriveLastStatusText').textContent = `Status Backup Terakhir: ${statusLabel} pada ${new Date().toLocaleString('id-ID')} WIB`;
+        el('gdriveLastStatusText').innerHTML = `Status Backup Terakhir: <strong>${escapeHtml(statusLabel)}</strong> pada ${escapeHtml(new Date().toLocaleString('id-ID'))} WIB • <a href="${GDRIVE_TARGET_FOLDER_URL}" target="_blank" rel="noopener" style="color:var(--primary);font-weight:700;text-decoration:underline">Buka Folder Drive</a>`;
       }
       renderDriveHistoryTable();
-      if (!isSilent) showToast('Backup berhasil dikirim ke folder Google Drive!');
+      if (!isSilent) {
+        showToast(isOk
+          ? 'Backup berhasil tersimpan ke folder Google Drive!'
+          : `Status backup: ${statusLabel}`);
+      }
     }
 
     function renderDriveHistoryTable() {
@@ -5758,6 +5786,46 @@ Otomatis masuk ke Buku Kas Umum.`)) return;
             </tr>
           `).join('')
         : '<tr><td colspan="5" class="empty-cell">Belum ada riwayat backup Google Drive.</td></tr>';
+    }
+
+
+    function copyGasBackupScript() {
+      const code = `const FOLDER_ID = "${GDRIVE_TARGET_FOLDER_ID}";
+
+function doPost(e) {
+  try {
+    const raw = (e && e.postData && e.postData.contents) ? e.postData.contents : "{}";
+    const payload = JSON.parse(raw);
+    const folderId = payload.folderId || FOLDER_ID;
+    const fileName = payload.fileName || ("Backup_USP_PGRI_" + new Date().toISOString().slice(0,19).replace(/[:T]/g,"-") + ".json");
+    const content = JSON.stringify(payload.data || payload, null, 2);
+
+    const folder = DriveApp.getFolderById(folderId);
+    const file = folder.createFile(fileName, content, MimeType.PLAIN_TEXT);
+
+    return ContentService
+      .createTextOutput(JSON.stringify({ ok: true, fileId: file.getId(), fileName: file.getName(), fileUrl: file.getUrl() }))
+      .setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService
+      .createTextOutput(JSON.stringify({ ok: false, error: err.message }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+}
+
+function doGet() {
+  return ContentService
+    .createTextOutput(JSON.stringify({ ok: true, message: "GAS Backup USP-PGRI aktif", folderId: FOLDER_ID }))
+    .setMimeType(ContentService.MimeType.JSON);
+}`;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(code).then(
+          () => showToast('Kode Google Apps Script disalin! Tempel di script.google.com lalu Deploy > Anyone.'),
+          () => showToast('Gagal menyalin otomatis. Pastikan halaman dibuka lewat HTTPS/localhost.')
+        );
+      } else {
+        showToast('Clipboard tidak didukung browser ini.');
+      }
     }
 
     function restoreDriveHistoryItem(idx) {
