@@ -1100,23 +1100,33 @@
                 <h3>Jurnal Buku Kas Umum (Otomatis &amp; Manual)</h3>
                 <p>Seluruh transaksi tercatat lengkap dengan saldo berjalan</p>
               </div>
-              <div style="display:flex;gap:8px;flex-wrap:wrap">
-                <select id="kasMonthFilterSelect" class="form-control" style="width:185px" onchange="renderBukuKas()">
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+                <div class="sidebar-mode-group" role="group" aria-label="Mode Tabel Buku Kas">
+                  <button type="button" class="sidebar-mode-btn active" id="kasViewDetailBtn" onclick="setBukuKasViewMode('detail')">Jurnal Lengkap</button>
+                  <button type="button" class="sidebar-mode-btn" id="kasViewCompactBtn" onclick="setBukuKasViewMode('compact')">Tabel Ringkas</button>
+                </div>
+                <select id="kasMonthFilterSelect" class="form-control" style="width:180px" onchange="renderBukuKas()">
                   <option value="ALL">Semua Bulan</option>
                 </select>
-                <select id="kasFilterSelect" class="form-control" style="width:205px" onchange="renderBukuKas()">
+                <select id="kasFilterSelect" class="form-control" style="width:195px" onchange="renderBukuKas()">
                   <option value="ALL">Semua Sumber Transaksi</option>
                   <option value="AUTO">Otomatis Sistem</option>
                   <option value="MANUAL">Input Manual</option>
                 </select>
-                <button type="button" class="btn btn-sm" onclick="printOfficialReport('BUKU KAS UMUM')">&#128424;&#65039; Cetak PDF</button>
+                <button type="button" class="btn btn-sm" onclick="printOfficialReport(kasViewMode === 'compact' ? 'BUKU KAS RINGKAS' : 'BUKU KAS UMUM')">&#128424;&#65039; Cetak PDF</button>
                 <button type="button" class="btn btn-primary btn-sm" onclick="exportBukuKasExcel()">Export Buku Kas (.xlsx)</button>
               </div>
             </div>
-            <div class="table-wrap">
+            <div class="table-wrap" id="bukuKasDetailWrap">
               <table>
                 <thead><tr><th>Tanggal</th><th>Sumber</th><th>Jenis</th><th>Uraian Transaksi</th><th>Masuk</th><th>Keluar</th><th>Saldo</th><th>Aksi</th></tr></thead>
                 <tbody id="bukuKasTableBody"></tbody>
+              </table>
+            </div>
+            <div class="table-wrap" id="bukuKasCompactWrap" style="display:none">
+              <table>
+                <thead><tr><th style="width:52px">No.</th><th>Uraian Ringkas / Pos Transaksi</th><th style="width:110px">Jml Data</th><th style="width:155px">Masuk</th><th style="width:155px">Keluar</th><th style="width:165px">Saldo</th></tr></thead>
+                <tbody id="bukuKasCompactTableBody"></tbody>
               </table>
             </div>
           </div>
@@ -1708,6 +1718,7 @@
     let securityPins = safeJsonParse(safeStorageGet('usp_pgri_security_pins', '{"admin":"1234","readonly":"0000"}'), { admin: '1234', readonly: '0000' });
     let activeWaGroupPhone = null;
     let activeLoanHistoryId = null;
+    let kasViewMode = safeStorageGet('usp_pgri_kas_view_mode', 'detail');
     let cloudPollTimer = null;
 
     function showToast(msg) {
@@ -3652,6 +3663,79 @@
     }
 
     /* BUKU KAS */
+    function setBukuKasViewMode(mode) {
+      kasViewMode = mode === 'compact' ? 'compact' : 'detail';
+      safeStorageSet('usp_pgri_kas_view_mode', kasViewMode);
+      renderBukuKas();
+    }
+
+    function buildCompactKasRows(kas, monthFilter, srcFilter) {
+      const targetYm = monthFilter !== 'ALL' ? getBookMonthIsoDate(Number(monthFilter), 1).slice(0, 7) : null;
+      let openingCarry = 0;
+      const filtered = [];
+      kas.entries.forEach((e) => {
+        const isBeforeMonth = targetYm && String(e.date || '') < `${targetYm}-01`;
+        if (isBeforeMonth) {
+          openingCarry += e.type === 'IN' ? e.amount : -e.amount;
+          return;
+        }
+        if (targetYm && !String(e.date || '').startsWith(targetYm)) return;
+        if (srcFilter !== 'ALL' && e.source !== srcFilter) return;
+        filtered.push(e);
+      });
+
+      const buckets = {
+        SALDO_AWAL: { label: 'Saldo Awal / Penyesuaian Awal', count: 0, masuk: 0, keluar: 0 },
+        SW: { label: 'Setoran Simpanan Wajib (SW)', count: 0, masuk: 0, keluar: 0 },
+        ANGSURAN: { label: 'Angsuran Pinjaman Baru (Pokok + Jasa)', count: 0, masuk: 0, keluar: 0 },
+        SISA_OKT: { label: 'Pembayaran / Pelunasan Sisa Oktober', count: 0, masuk: 0, keluar: 0 },
+        LOAN_OUT: { label: 'Pencairan Pinjaman Baru', count: 0, masuk: 0, keluar: 0 },
+        OPERASIONAL: { label: 'Biaya / Penerimaan Operasional (Manual)', count: 0, masuk: 0, keluar: 0 },
+        LAINNYA: { label: 'Transaksi Lainnya (Manual)', count: 0, masuk: 0, keluar: 0 }
+      };
+
+      filtered.forEach((e) => {
+        const cat = buckets[e.category] ? e.category : (e.source === 'MANUAL' ? 'LAINNYA' : 'LAINNYA');
+        buckets[cat].count += 1;
+        if (e.type === 'IN') buckets[cat].masuk += e.amount;
+        else buckets[cat].keluar += e.amount;
+      });
+
+      const rows = [];
+      let running = 0;
+      if (targetYm) {
+        running = openingCarry;
+        rows.push({
+          label: `Saldo Bawaan Sebelum ${getBookMonthLabelWithYear(Number(monthFilter))}`,
+          count: '-',
+          masuk: openingCarry >= 0 ? openingCarry : 0,
+          keluar: openingCarry < 0 ? Math.abs(openingCarry) : 0,
+          saldo: running,
+          isHighlight: true
+        });
+      }
+
+      const order = ['SALDO_AWAL', 'SW', 'ANGSURAN', 'SISA_OKT', 'LOAN_OUT', 'OPERASIONAL', 'LAINNYA'];
+      let totalMasuk = 0, totalKeluar = 0;
+      order.forEach((key) => {
+        const b = buckets[key];
+        if (b.count === 0) return;
+        running += b.masuk - b.keluar;
+        totalMasuk += b.masuk;
+        totalKeluar += b.keluar;
+        rows.push({
+          label: b.label,
+          count: `${b.count} trx`,
+          masuk: b.masuk,
+          keluar: b.keluar,
+          saldo: running,
+          isHighlight: false
+        });
+      });
+
+      return { rows, totalMasuk, totalKeluar, openingCarry, saldoAkhir: running, hasFilter: !!targetYm };
+    }
+
     function renderBukuKas(db = loadDB()) {
       if (el('kasDateInput') && !el('kasDateInput').value) el('kasDateInput').value = new Date().toISOString().slice(0, 10);
       const kas = buildUnifiedKasEntries(db);
@@ -3693,6 +3777,38 @@
                 </td>
               </tr>`).join('')
         : '<tr><td colspan="8" class="empty-cell">Tidak ada transaksi kas pada filter ini.</td></tr>';
+
+      const isCompact = kasViewMode === 'compact';
+      el('kasViewDetailBtn')?.classList.toggle('active', !isCompact);
+      el('kasViewCompactBtn')?.classList.toggle('active', isCompact);
+      if (el('bukuKasDetailWrap')) el('bukuKasDetailWrap').style.display = isCompact ? 'none' : '';
+      if (el('bukuKasCompactWrap')) el('bukuKasCompactWrap').style.display = isCompact ? '' : 'none';
+
+      const compactBody = el('bukuKasCompactTableBody');
+      if (compactBody) {
+        const comp = buildCompactKasRows(kas, monthFilter, srcFilter);
+        if (!comp.rows.length) {
+          compactBody.innerHTML = '<tr><td colspan="6" class="empty-cell">Tidak ada ringkasan transaksi kas pada filter ini.</td></tr>';
+        } else {
+          const dataRows = comp.rows.map((r, i) => `
+            <tr${r.isHighlight ? ' style="background:var(--bg-subtle)"' : ''}>
+              <td class="tabular">${i + 1}</td>
+              <td><strong>${escapeHtml(r.label)}</strong></td>
+              <td><span class="badge ${r.isHighlight ? 'badge-info' : 'badge-warning'}">${escapeHtml(r.count)}</span></td>
+              <td class="tabular text-success">${r.masuk > 0 ? formatRp(r.masuk) : '-'}</td>
+              <td class="tabular text-danger">${r.keluar > 0 ? formatRp(r.keluar) : '-'}</td>
+              <td class="tabular"><strong>${formatRp(r.saldo)}</strong></td>
+            </tr>`).join('');
+          const footerRow = `
+            <tr style="background:var(--accent-soft);font-weight:800">
+              <td colspan="3"><strong>TOTAL MUTASI ${comp.hasFilter ? 'BULAN TERPILIH' : 'TAHUN BUKU'} &amp; SALDO AKHIR</strong></td>
+              <td class="tabular text-success"><strong>${formatRp(comp.totalMasuk)}</strong></td>
+              <td class="tabular text-danger"><strong>${formatRp(comp.totalKeluar)}</strong></td>
+              <td class="tabular text-blue"><strong>${formatRp(comp.saldoAkhir)}</strong></td>
+            </tr>`;
+          compactBody.innerHTML = dataRows + footerRow;
+        }
+      }
     }
 
     function submitManualKas(e) {
@@ -3779,8 +3895,16 @@
       const ws = XLSX.utils.json_to_sheet(kas.entries.map((k) => ({
         'Tanggal': k.date, 'Sumber': k.source, 'Jenis': k.type, 'Uraian': k.desc, 'Nominal': k.amount
       })));
+      const monthFilter = el('kasMonthFilterSelect')?.value || 'ALL';
+      const srcFilter = el('kasFilterSelect')?.value || 'ALL';
+      const comp = buildCompactKasRows(kas, monthFilter, srcFilter);
+      const wsRingkas = XLSX.utils.json_to_sheet(comp.rows.map((r, i) => ({
+        'No': i + 1, 'Pos Ringkas': r.label, 'Jml Data': r.count,
+        'Masuk': r.masuk, 'Keluar': r.keluar, 'Saldo': r.saldo
+      })));
       const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, 'Buku_Kas');
+      XLSX.utils.book_append_sheet(wb, wsRingkas, 'Buku_Kas_Ringkas');
+      XLSX.utils.book_append_sheet(wb, ws, 'Buku_Kas_Lengkap');
       XLSX.writeFile(wb, `Buku_Kas_USP_PGRI_${currentBookYear}.xlsx`);
     }
 
@@ -3836,7 +3960,14 @@
       const upper = String(title || '').toUpperCase();
       let bodyHtml = '';
 
-      if (upper.includes('BUKU KAS')) {
+      if (upper.includes('BUKU KAS RINGKAS')) {
+        const monthFilter = el('kasMonthFilterSelect')?.value || 'ALL';
+        const srcFilter = el('kasFilterSelect')?.value || 'ALL';
+        const comp = buildCompactKasRows(kas, monthFilter, srcFilter);
+        const rows = comp.rows.map((r, i) => `<tr><td>${i + 1}</td><td><strong>${escapeHtml(r.label)}</strong></td><td style="text-align:center">${escapeHtml(r.count)}</td><td style="text-align:right">${r.masuk > 0 ? formatRp(r.masuk) : '-'}</td><td style="text-align:right">${r.keluar > 0 ? formatRp(r.keluar) : '-'}</td><td style="text-align:right"><strong>${formatRp(r.saldo)}</strong></td></tr>`).join('');
+        const totalRow = `<tr style="background:#e6f7f5;font-weight:bold"><td colspan="3">TOTAL MUTASI &amp; SALDO AKHIR</td><td style="text-align:right">${formatRp(comp.totalMasuk)}</td><td style="text-align:right">${formatRp(comp.totalKeluar)}</td><td style="text-align:right">${formatRp(comp.saldoAkhir)}</td></tr>`;
+        bodyHtml = `<p style="font-size:12px">Filter Bulan: <strong>${monthFilter === 'ALL' ? 'Semua Bulan' : escapeHtml(getBookMonthLabelWithYear(Number(monthFilter)))}</strong> &bull; Saldo Akhir: <strong>${formatRp(comp.saldoAkhir)}</strong></p><table><thead><tr><th>No.</th><th>Pos / Uraian Ringkas</th><th>Jml Data</th><th>Masuk</th><th>Keluar</th><th>Saldo</th></tr></thead><tbody>${rows}${totalRow}</tbody></table>`;
+      } else if (upper.includes('BUKU KAS')) {
         let running = 0;
         const rows = kas.entries.map((e) => {
           running += e.type === 'IN' ? e.amount : -e.amount;
