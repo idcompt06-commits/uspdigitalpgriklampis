@@ -800,6 +800,7 @@
                   <option value="totalSimpanan">Urut: Total Simpanan</option>
                 </select>
                 <button type="button" class="btn btn-sm" id="memberSortDirBtn" onclick="toggleMemberSortDir()">&#8593; A-Z</button>
+                <button type="button" class="btn btn-info btn-sm" onclick="openMassSavingsCardModal()">&#128450;&#65039; Kartu Simpanan Massal</button>
                 <button type="button" class="btn btn-sm" onclick="openWaGroupModal()">&#128101; Kelompok WA</button>
                 <button type="button" class="btn btn-sm" onclick="downloadMembersTemplate()">Template Excel</button>
                 <label class="btn btn-info btn-sm" style="cursor:pointer">
@@ -843,6 +844,7 @@
               <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
                 <div class="topbar-select-box"><span>Bulan:</span><select id="swMonthSelect" onchange="changeActiveMonth(this.value)"></select></div>
                 <div class="topbar-select-box"><span>Tarif SW (Rp):</span><input type="text" inputmode="numeric" id="swRateDefaultInput" class="rp-input" style="width:95px;border:none;font-weight:700;outline:none" value="50.000" onchange="updateSwRate(this.value)" /></div>
+                <button type="button" class="btn btn-info btn-sm" onclick="openMassSavingsCardModal()">&#128450;&#65039; Kartu Daftar Simpanan Massal</button>
                 <button type="button" class="btn btn-primary btn-sm" onclick="payAllMembersSwCurrentMonth()">&#9989; Tandai Lunas Semua Bulan Ini</button>
               </div>
             </div>
@@ -1593,6 +1595,41 @@
           <button type="button" class="btn btn-info btn-sm" onclick="downloadWaGroupCardPng()">&#128229; Unduh Kartu Rekap PNG</button>
           <button type="button" class="btn btn-primary btn-sm" onclick="sendWaGroupMessage()">&#128242; Unduh PNG &amp; Kirim WA Gabungan</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: KARTU DAFTAR SIMPANAN ANGGOTA MASSAL -->
+  <div class="modal-backdrop" id="massSavingsCardModal" style="z-index:255">
+    <div class="modal-box" style="max-width:1180px">
+      <div class="card-header">
+        <div>
+          <h3>&#128450;&#65039; Kartu Daftar Simpanan Anggota Massal — <span id="mscYearLabel" class="text-teal"></span></h3>
+          <p>Rekap lengkap Saldo Tahun Buku Sebelumnya, Simpanan Wajib 12 bulan (Nop–Okt), dan Jumlah Total seluruh anggota</p>
+        </div>
+        <button type="button" class="btn btn-sm" onclick="el('massSavingsCardModal').classList.remove('open')">&#10005;</button>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:12px">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <input type="text" id="mscSearchInput" class="form-control" style="width:210px" placeholder="Cari nama / no. anggota..." oninput="renderMassSavingsTable()" />
+          <div class="topbar-select-box"><span>Halaman PNG:</span><select id="mscPageSelect" onchange="renderMassSavingsCanvas()"></select></div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" class="btn btn-sm" onclick="printMassSavingsCard()">&#128424;&#65039; Cetak PDF</button>
+          <button type="button" class="btn btn-sm" onclick="exportMassSavingsExcel()">Export Excel</button>
+          <button type="button" class="btn btn-info btn-sm" onclick="downloadMassSavingsPngCurrent()">&#128229; Unduh PNG Hal. Ini</button>
+          <button type="button" class="btn btn-primary btn-sm" onclick="downloadAllMassSavingsPng()">&#128229; Unduh Semua Hal. (PNG)</button>
+        </div>
+      </div>
+      <div class="table-wrap" style="max-height:330px;overflow:auto;margin-bottom:14px">
+        <table style="font-size:11.5px">
+          <thead id="mscTableHead"></thead>
+          <tbody id="mscTableBody"></tbody>
+        </table>
+      </div>
+      <div style="background:var(--bg-subtle);border:1px solid var(--border);border-radius:12px;padding:12px;text-align:center;overflow-x:auto">
+        <div style="font-size:11.5px;font-weight:700;color:var(--text-muted);margin-bottom:8px" id="mscCanvasInfo">Pratinjau Kartu PNG</div>
+        <canvas id="massSavingsCardCanvas" width="1360" height="540" style="max-width:100%;height:auto;border-radius:10px;box-shadow:var(--shadow-sm)"></canvas>
       </div>
     </div>
   </div>
@@ -3256,6 +3293,225 @@
         ? `https://wa.me/${group.waPhone}?text=${encodeURIComponent(msg)}`
         : `https://wa.me/?text=${encodeURIComponent(msg)}`;
       window.open(url, '_blank');
+    }
+
+    /* KARTU DAFTAR SIMPANAN ANGGOTA MASSAL */
+    const MSC_PAGE_SIZE = 20;
+
+    function getFilteredMassSavingsMembers(db) {
+      const q = (el('mscSearchInput')?.value || '').toLowerCase().trim();
+      return [...(db.members || [])]
+        .sort((a, b) => String(a.no || '').localeCompare(String(b.no || ''), 'id', { numeric: true }))
+        .filter((m) => !q || `${m.no} ${m.name} ${m.unit || ''}`.toLowerCase().includes(q));
+    }
+
+    function openMassSavingsCardModal() {
+      if (el('mscYearLabel')) el('mscYearLabel').textContent = currentBookYear;
+      if (el('mscSearchInput')) el('mscSearchInput').value = '';
+      renderMassSavingsTable();
+      el('massSavingsCardModal')?.classList.add('open');
+    }
+
+    function buildMassSavingsMatrix(members) {
+      const monthTotals = new Array(12).fill(0);
+      let prevTotal = 0, grandTotal = 0;
+      const rows = members.map((m, i) => {
+        const prev = Number(m.initialSimpanan) || 0;
+        const map = m.swMonthly || {};
+        const months = BOOK_MONTHS.map((_, idx) => {
+          const v = Number(map[String(idx)]) || 0;
+          monthTotals[idx] += v;
+          return v;
+        });
+        const total = prev + months.reduce((a, b) => a + b, 0);
+        prevTotal += prev;
+        grandTotal += total;
+        return { no: i + 1, memberNo: m.no || '', name: m.name || '', prev, months, total };
+      });
+      return { rows, prevTotal, monthTotals, grandTotal };
+    }
+
+    function renderMassSavingsTable() {
+      const db = loadDB();
+      const members = getFilteredMassSavingsMembers(db);
+      const data = buildMassSavingsMatrix(members);
+      const head = el('mscTableHead');
+      const body = el('mscTableBody');
+      if (head) {
+        const mCols = BOOK_MONTHS.map((b) => `<th style="text-align:right">${escapeHtml(b.slice(0, 3))}</th>`).join('');
+        head.innerHTML = `<tr><th>No.</th><th>Nama</th><th style="text-align:right">Saldo Th. Buku Sebelumnya</th>${mCols}<th style="text-align:right">Jumlah Total</th></tr>`;
+      }
+      if (body) {
+        if (!data.rows.length) {
+          body.innerHTML = '<tr><td colspan="16" class="empty-cell">Belum ada data anggota.</td></tr>';
+        } else {
+          const rHtml = data.rows.map((r) => {
+            const mCells = r.months.map((v) => `<td class="tabular" style="text-align:right">${v > 0 ? formatDots(v) : '-'}</td>`).join('');
+            return `<tr><td class="tabular">${r.no}</td><td style="white-space:nowrap"><strong>${escapeHtml(r.name)}</strong></td><td class="tabular" style="text-align:right">${formatDots(r.prev)}</td>${mCells}<td class="tabular text-success" style="text-align:right"><strong>${formatDots(r.total)}</strong></td></tr>`;
+          }).join('');
+          const tCells = data.monthTotals.map((v) => `<td class="tabular" style="text-align:right"><strong>${formatDots(v)}</strong></td>`).join('');
+          const totalRow = `<tr style="background:var(--accent-soft);font-weight:800"><td colspan="2"><strong>TOTAL (${data.rows.length} Anggota)</strong></td><td class="tabular" style="text-align:right"><strong>${formatDots(data.prevTotal)}</strong></td>${tCells}<td class="tabular text-blue" style="text-align:right"><strong>${formatDots(data.grandTotal)}</strong></td></tr>`;
+          body.innerHTML = rHtml + totalRow;
+        }
+      }
+
+      const totalPages = Math.max(1, Math.ceil(data.rows.length / MSC_PAGE_SIZE));
+      const sel = el('mscPageSelect');
+      if (sel) {
+        const cur = Number(sel.value) || 1;
+        sel.innerHTML = Array.from({ length: totalPages }, (_, i) => `<option value="${i + 1}">Hal. ${i + 1} / ${totalPages}</option>`).join('');
+        sel.value = String(Math.min(cur, totalPages));
+      }
+      renderMassSavingsCanvas();
+    }
+
+    function drawMassSavingsPageToCanvas(canvas, allData, pageNum, totalPages) {
+      const start = (pageNum - 1) * MSC_PAGE_SIZE;
+      const pageRows = allData.rows.slice(start, start + MSC_PAGE_SIZE);
+      const W = 1360;
+      const rowH = 30;
+      const headerTop = 98;
+      const showGrand = pageNum === totalPages;
+      const H = Math.max(300, headerTop + 38 + pageRows.length * rowH + (showGrand ? 38 : 10) + 46);
+      canvas.width = W;
+      canvas.height = H;
+      const ctx = canvas.getContext('2d');
+
+      const grad = ctx.createLinearGradient(0, 0, W, H);
+      grad.addColorStop(0, '#0f766e'); grad.addColorStop(1, '#0e7490');
+      ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = 'rgba(255,255,255,0.98)';
+      ctx.beginPath(); drawRoundRect(ctx, 18, 18, W - 36, H - 36, 14); ctx.fill();
+
+      ctx.fillStyle = '#0f766e'; ctx.font = 'bold 21px Segoe UI, sans-serif';
+      ctx.fillText('KARTU DAFTAR SIMPANAN ANGGOTA (MASSAL)', 38, 52);
+      ctx.fillStyle = '#64748b'; ctx.font = '600 13px Segoe UI, sans-serif';
+      ctx.fillText(`USP-PGRI CAB. KLAMPIS • Tahun Buku ${currentBookYear} • Posisi ${getBookMonthLabelWithYear(activeMonthIndex)} • Halaman ${pageNum} dari ${totalPages}`, 38, 74);
+
+      const colNo = 42, colName = 78, colPrevR = 408;
+      const mStep = 66, mFirstR = 474;
+      const colTotR = 1320;
+
+      ctx.fillStyle = '#0f2933';
+      ctx.fillRect(36, headerTop, W - 72, 34);
+      ctx.fillStyle = '#ffffff'; ctx.font = 'bold 11px Segoe UI, sans-serif';
+      ctx.fillText('No', colNo, headerTop + 21);
+      ctx.fillText('Nama Anggota', colName, headerTop + 21);
+      ctx.textAlign = 'right';
+      ctx.fillText('Saldo Th. Lalu', colPrevR, headerTop + 21);
+      BOOK_MONTHS.forEach((b, idx) => {
+        ctx.fillText(b.slice(0, 3), mFirstR + idx * mStep, headerTop + 21);
+      });
+      ctx.fillText('Jumlah Total', colTotR, headerTop + 21);
+      ctx.textAlign = 'left';
+
+      let y = headerTop + 34;
+      pageRows.forEach((r, i) => {
+        if (i % 2 === 1) { ctx.fillStyle = '#f1f5f9'; ctx.fillRect(36, y, W - 72, rowH); }
+        ctx.fillStyle = '#0f172a'; ctx.font = '11px Segoe UI, sans-serif';
+        ctx.fillText(String(r.no), colNo, y + 19);
+        ctx.font = '600 11px Segoe UI, sans-serif';
+        ctx.fillText(String(r.name).slice(0, 26), colName, y + 19);
+        ctx.font = '10.5px Segoe UI, sans-serif';
+        ctx.textAlign = 'right';
+        ctx.fillText(formatDots(r.prev), colPrevR, y + 19);
+        r.months.forEach((v, idx) => {
+          ctx.fillStyle = v > 0 ? '#059669' : '#94a3b8';
+          ctx.fillText(v > 0 ? formatDots(v) : '-', mFirstR + idx * mStep, y + 19);
+        });
+        ctx.fillStyle = '#0f766e'; ctx.font = 'bold 11px Segoe UI, sans-serif';
+        ctx.fillText(formatDots(r.total), colTotR, y + 19);
+        ctx.textAlign = 'left';
+        ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 0.7;
+        ctx.beginPath(); ctx.moveTo(36, y + rowH); ctx.lineTo(W - 36, y + rowH); ctx.stroke();
+        y += rowH;
+      });
+
+      if (showGrand) {
+        ctx.fillStyle = '#e6f7f5';
+        ctx.fillRect(36, y + 4, W - 72, 32);
+        ctx.fillStyle = '#0f766e'; ctx.font = 'bold 11.5px Segoe UI, sans-serif';
+        ctx.fillText(`TOTAL (${allData.rows.length} ANGGOTA)`, colNo, y + 24);
+        ctx.textAlign = 'right';
+        ctx.fillText(formatDots(allData.prevTotal), colPrevR, y + 24);
+        allData.monthTotals.forEach((v, idx) => {
+          ctx.fillText(formatDots(v), mFirstR + idx * mStep, y + 24);
+        });
+        ctx.fillText(formatDots(allData.grandTotal), colTotR, y + 24);
+        ctx.textAlign = 'left';
+      }
+
+      ctx.fillStyle = '#64748b'; ctx.font = '11px Segoe UI, sans-serif';
+      ctx.fillText(`Dicetak otomatis pada ${new Date().toLocaleDateString('id-ID')} • Satuan: Rupiah (Rp)`, 38, H - 28);
+    }
+
+    function renderMassSavingsCanvas() {
+      const canvas = el('massSavingsCardCanvas');
+      if (!canvas) return;
+      const db = loadDB();
+      const data = buildMassSavingsMatrix(getFilteredMassSavingsMembers(db));
+      const totalPages = Math.max(1, Math.ceil(data.rows.length / MSC_PAGE_SIZE));
+      const pageNum = Math.min(totalPages, Math.max(1, Number(el('mscPageSelect')?.value) || 1));
+      if (el('mscCanvasInfo')) el('mscCanvasInfo').textContent = `Pratinjau Kartu PNG — Halaman ${pageNum} dari ${totalPages} (${data.rows.length} anggota)`;
+      drawMassSavingsPageToCanvas(canvas, data, pageNum, totalPages);
+    }
+
+    function downloadMassSavingsPngCurrent() {
+      const canvas = el('massSavingsCardCanvas');
+      if (!canvas) return;
+      const pageNum = Number(el('mscPageSelect')?.value) || 1;
+      const a = document.createElement('a');
+      a.download = `Kartu_Daftar_Simpanan_USP_PGRI_${currentBookYear}_Hal${pageNum}.png`;
+      a.href = canvas.toDataURL('image/png');
+      a.click();
+    }
+
+    function downloadAllMassSavingsPng() {
+      const db = loadDB();
+      const data = buildMassSavingsMatrix(getFilteredMassSavingsMembers(db));
+      const totalPages = Math.max(1, Math.ceil(data.rows.length / MSC_PAGE_SIZE));
+      const off = document.createElement('canvas');
+      for (let p = 1; p <= totalPages; p++) {
+        drawMassSavingsPageToCanvas(off, data, p, totalPages);
+        const a = document.createElement('a');
+        a.download = `Kartu_Daftar_Simpanan_USP_PGRI_${currentBookYear}_Hal${p}.png`;
+        a.href = off.toDataURL('image/png');
+        a.click();
+      }
+      showToast(`Mengunduh ${totalPages} halaman Kartu Daftar Simpanan (PNG).`);
+    }
+
+    function exportMassSavingsExcel() {
+      const db = loadDB();
+      const data = buildMassSavingsMatrix(getFilteredMassSavingsMembers(db));
+      const sheetRows = data.rows.map((r) => {
+        const obj = { 'No.': r.no, 'Nama': r.name, 'Saldo Th. Buku Sebelumnya': r.prev };
+        BOOK_MONTHS.forEach((b, idx) => { obj[`Simpanan ${b.slice(0, 3)}`] = r.months[idx]; });
+        obj['Jumlah Total'] = r.total;
+        return obj;
+      });
+      const totObj = { 'No.': '', 'Nama': 'TOTAL', 'Saldo Th. Buku Sebelumnya': data.prevTotal };
+      BOOK_MONTHS.forEach((b, idx) => { totObj[`Simpanan ${b.slice(0, 3)}`] = data.monthTotals[idx]; });
+      totObj['Jumlah Total'] = data.grandTotal;
+      sheetRows.push(totObj);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(sheetRows), 'Daftar_Simpanan');
+      XLSX.writeFile(wb, `Kartu_Daftar_Simpanan_Massal_${currentBookYear}.xlsx`);
+    }
+
+    function printMassSavingsCard() {
+      const db = loadDB();
+      const data = buildMassSavingsMatrix(getFilteredMassSavingsMembers(db));
+      const mHeads = BOOK_MONTHS.map((b) => `<th style="text-align:right">${escapeHtml(b.slice(0, 3))}</th>`).join('');
+      const rHtml = data.rows.map((r) => {
+        const mCells = r.months.map((v) => `<td style="text-align:right">${v > 0 ? formatDots(v) : '-'}</td>`).join('');
+        return `<tr><td>${r.no}</td><td style="white-space:nowrap">${escapeHtml(r.name)}</td><td style="text-align:right">${formatDots(r.prev)}</td>${mCells}<td style="text-align:right"><strong>${formatDots(r.total)}</strong></td></tr>`;
+      }).join('');
+      const tCells = data.monthTotals.map((v) => `<td style="text-align:right"><strong>${formatDots(v)}</strong></td>`).join('');
+      const win = window.open('', '_blank', 'width=1120,height=740');
+      if (!win) return;
+      win.document.write(`<html><head><title>Kartu Daftar Simpanan Massal</title><style>@page{size:landscape;margin:12mm}body{font-family:Arial,sans-serif;color:#0f172a;font-size:11px}h2{text-align:center;margin:0 0 2px}p{text-align:center;margin:0 0 12px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #94a3b8;padding:4px 6px}th{background:#f1f5f9}.tot{background:#e6f7f5;font-weight:bold}</style></head><body><h2>USP-PGRI CABANG KLAMPIS — DAFTAR SIMPANAN ANGGOTA</h2><p>Tahun Buku ${escapeHtml(currentBookYear)} &bull; Posisi ${escapeHtml(getBookMonthLabelWithYear(activeMonthIndex))} &bull; Satuan: Rupiah (Rp)</p><table><thead><tr><th>No.</th><th>Nama</th><th style="text-align:right">Saldo Th. Lalu</th>${mHeads}<th style="text-align:right">Jumlah Total</th></tr></thead><tbody>${rHtml}<tr class="tot"><td colspan="2">TOTAL</td><td style="text-align:right">${formatDots(data.prevTotal)}</td>${tCells}<td style="text-align:right">${formatDots(data.grandTotal)}</td></tr></tbody></table><script>window.print();<\/script></body></html>`);
+      win.document.close();
     }
 
     /* SISA OKTOBER */
