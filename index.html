@@ -3773,7 +3773,9 @@
                 <td class="tabular"><strong>${formatRp(e.runningBalance)}</strong></td>
                 <td style="white-space:nowrap">
                   <button type="button" class="btn btn-sm" onclick="openEditKasModal('${escapeHtml(e.id)}','${escapeHtml(e.source)}')">Edit</button>
-                  ${e.source === 'MANUAL' ? `<button type="button" class="btn btn-danger-soft btn-sm" onclick="deleteManualKas('${escapeHtml(e.id)}')">Hapus</button>` : ''}
+                  ${e.source === 'MANUAL'
+                    ? `<button type="button" class="btn btn-danger-soft btn-sm" onclick="deleteManualKas('${escapeHtml(e.id)}')">Hapus</button>`
+                    : `<button type="button" class="btn btn-danger-soft btn-sm" onclick="deleteAutoKasEntry('${escapeHtml(e.id)}','${escapeHtml(e.category)}')">${e.category === 'SW' ? 'Batal Setor' : 'Hapus'}</button>`}
                 </td>
               </tr>`).join('')
         : '<tr><td colspan="8" class="empty-cell">Tidak ada transaksi kas pada filter ini.</td></tr>';
@@ -3885,6 +3887,124 @@
           showToast('Transaksi kas manual dihapus.');
         },
         'Hapus',
+        true
+      );
+    }
+
+    function deleteAutoKasEntry(entryId, category) {
+      if (checkReadOnlyGuard()) return;
+      const dbPreview = loadDB();
+      const kas = buildUnifiedKasEntries(dbPreview);
+      const entry = kas.entries.find((x) => x.id === entryId);
+      const desc = entry ? entry.desc : entryId;
+      const isSw = category === 'SW';
+      const title = isSw ? 'Batalkan Setoran SW' : 'Hapus Transaksi Otomatis';
+      const msg = isSw
+        ? `Batalkan "${desc}"? Status Simpanan Wajib anggota akan kembali menjadi Belum Bayar.`
+        : category === 'LOAN_OUT'
+          ? `Hapus "${desc}"? Data pinjaman beserta seluruh riwayat angsurannya akan ikut dihapus.`
+          : `Hapus "${desc}"? Data asal pada modul terkait akan ikut diperbarui.`;
+
+      openAppConfirm(
+        title,
+        msg,
+        () => {
+          const db = loadDB();
+          let removed = false;
+
+          if (category === 'SW' && entryId.startsWith('SW_')) {
+            const rest = entryId.slice(3);
+            const lastUs = rest.lastIndexOf('_');
+            if (lastUs > 0) {
+              const memberId = rest.slice(0, lastUs);
+              const monthKey = rest.slice(lastUs + 1);
+              const m = (db.members || []).find((x) => String(x.id) === String(memberId));
+              if (m && m.swMonthly && m.swMonthly[monthKey] !== undefined) {
+                delete m.swMonthly[monthKey];
+                removed = true;
+              }
+            }
+          } else if (category === 'LOAN_OUT' && entryId.startsWith('LOAN_OUT_')) {
+            const loanId = entryId.slice(9);
+            const before = (db.loans || []).length;
+            db.loans = (db.loans || []).filter((x) => String(x.id) !== String(loanId));
+            removed = db.loans.length < before;
+          } else if (category === 'ANGSURAN' && entryId.startsWith('LOAN_IN_')) {
+            const rest = entryId.slice(8);
+            (db.loans || []).forEach((ln) => {
+              const prefix = `${ln.id}_`;
+              if (!rest.startsWith(prefix) || !Array.isArray(ln.payments)) return;
+              const payToken = rest.slice(prefix.length);
+              const pIdx = ln.payments.findIndex((p, i) => String(p.id || i) === String(payToken));
+              if (pIdx !== -1) {
+                ln.payments.splice(pIdx, 1);
+                removed = true;
+              }
+            });
+          } else if (category === 'SISA_OKT' && entryId.startsWith('OKT_')) {
+            const rest = entryId.slice(4);
+            // Cek di sisaOktoberRecords (aktif)
+            (db.sisaOktoberRecords || []).forEach((r) => {
+              const prefix = `${r.id}_`;
+              if (!rest.startsWith(prefix) || !Array.isArray(r.payments)) return;
+              const payToken = rest.slice(prefix.length);
+              const pIdx = r.payments.findIndex((p, i) => String(p.id || i) === String(payToken));
+              if (pIdx !== -1) {
+                r.payments.splice(pIdx, 1);
+                removed = true;
+              }
+            });
+            // Cek di sisaOktoberLunas (jika batal pelunasan, kembalikan ke aktif bila masih ada sisa)
+            if (!removed) {
+              const lunasList = db.sisaOktoberLunas || [];
+              for (let li = 0; li < lunasList.length; li++) {
+                const r = lunasList[li];
+                const prefix = `${r.id}_`;
+                if (!rest.startsWith(prefix)) continue;
+                const payToken = rest.slice(prefix.length);
+                if (payToken === `AUTO_LUNAS_${r.id}`) {
+                  r.payments = [];
+                  delete r.lunasMonthIndex;
+                  delete r.lunasMonthLabel;
+                  delete r.lunasDate;
+                  lunasList.splice(li, 1);
+                  db.sisaOktoberRecords.push(r);
+                  removed = true;
+                  break;
+                }
+                if (Array.isArray(r.payments)) {
+                  const pIdx = r.payments.findIndex((p, i) => String(p.id || i) === String(payToken));
+                  if (pIdx !== -1) {
+                    r.payments.splice(pIdx, 1);
+                    const bal = getSisaOktBalanceAtMonth(r, 11, false);
+                    if (bal.sisa > 0 || bal.sisaTenor > 0) {
+                      delete r.lunasMonthIndex;
+                      delete r.lunasMonthLabel;
+                      lunasList.splice(li, 1);
+                      db.sisaOktoberRecords.push(r);
+                    }
+                    removed = true;
+                    break;
+                  }
+                }
+              }
+            }
+          }
+
+          if (db.kasAutoOverrides && db.kasAutoOverrides[entryId]) {
+            delete db.kasAutoOverrides[entryId];
+          }
+
+          if (removed) {
+            appendAuditToDB(db, `${isSw ? 'Batal setor SW' : 'Hapus transaksi otomatis'} dari Buku Kas: ${desc}`);
+            saveDB(db);
+            refreshAllViews();
+            showToast(isSw ? 'Setoran SW berhasil dibatalkan.' : 'Transaksi berhasil dihapus & disinkronkan.');
+          } else {
+            showToast('Data asal transaksi tidak ditemukan.');
+          }
+        },
+        isSw ? 'Ya, Batal Setor' : 'Ya, Hapus',
         true
       );
     }
